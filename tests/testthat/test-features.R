@@ -155,3 +155,29 @@ test_that("Supplementary File is written in Word and PDF", {
   bp <- TESefficacy:::.supp_blocks(rp, "methods", NULL, 6.5)
   expect_match(bp[[1]]$text, "^Ficheiro suplementar")
 })
+
+test_that("a failure observed before the exclusion stands", {
+  s <- simulate_tes(30, seed = 5)
+  d <- s$clinical
+  ids <- d$id[1:6]
+  d$exclusion_code[d$id %in% ids] <- c("WTH", "VIO", "SPP", "WTH", "LFU", "SPP")
+  d$exclusion_day <- NA
+  d$exclusion_day[d$id == ids[3]] <- 21   # other species on the day of the recurrence
+  d$exclusion_day[d$id == ids[4]] <- 7    # withdrawn before the recurrence
+  d$exclusion_day[d$id == ids[6]] <- 28   # other species after the recurrence
+  for (v in c("d0", "d1", "d2", "d3", "d7", "d14", "d21", "d28")) {
+    d[d$id %in% ids, paste0("parasitemia_", v)] <- if (v == "d0") 50000 else 0
+    d[d$id %in% ids, paste0("fever_", v)] <- 0
+  }
+  d$parasitemia_d14[d$id %in% ids[c(1, 2, 4, 5)]] <- 3000
+  d$parasitemia_d21[d$id %in% ids[c(3, 6)]] <- 3000
+  cl <- clinical_from_df(d)
+  w <- classify_who(cl$data)
+  cls <- setNames(w$who_class, w$id)[ids]
+  expect_equal(unname(cls), c("LPF", "VIO", "SPP", "WTH", "LPF", "LPF"))
+  expect_equal(w$failure_day[w$id == ids[1]], 14)
+  iss <- exclusion_issues(w)
+  expect_true(ids[2] %in% iss$id[iss$level == "warning"])
+  expect_true(all(ids[c(1, 5, 6)] %in% iss$id[iss$level == "info"]))
+  expect_false(any(ids[c(3, 4)] %in% iss$id))
+})

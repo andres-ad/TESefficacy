@@ -32,7 +32,13 @@ visits_long <- function(clin) {
 
 #' Classify patients according to WHO criteria
 #'
-#' Exclusion codes take precedence. Otherwise: ETF (days 1-3), then the
+#' Exclusions: a failure (ETF, LCF, LPF) observed before the exclusion stands;
+#' otherwise the exclusion code is the outcome. With `exclusion_day`, a failure
+#' counts when it occurred on or before that day (WTH, LFU) or before it (VIO,
+#' SPP: a violation or another species on the day of the recurrence excludes the
+#' patient). Without `exclusion_day`, failures of WTH and LFU patients stand (the
+#' observations precede the withdrawal or loss), while VIO and SPP keep the
+#' exclusion and are flagged for review (`excl_note`). Otherwise: ETF (days 1-3), then the
 #' earliest late failure (LCF: parasitaemia with fever or danger signs from
 #' day 4; LPF: parasitaemia without fever from day 7), then ACPR (negative
 #' slide on the last scheduled day), otherwise LFU. Failure days of scheduled
@@ -57,11 +63,10 @@ classify_who <- function(clin, drugs = default_drugs()) {
     last_visit <- if (nrow(v)) max(v$day, na.rm = TRUE) else 0
     if (!is.finite(last_visit)) last_visit <- 0
     excl <- clin$exclusion_code[i]
+    xday <- if (!is.null(clin$exclusion_day)) suppressWarnings(as.numeric(clin$exclusion_day[i])) else NA_real_
 
     res <- list(who_class = NA_character_, failure_day = NA_real_, etf_reason = NA_character_)
-    if (!is.na(excl)) {
-      res$who_class <- excl
-    } else if (is.na(ed)) {
+    if (is.na(ed)) {
       res$who_class <- "Unclassified"
     } else {
       # ETF
@@ -99,11 +104,24 @@ classify_who <- function(clin, drugs = default_drugs()) {
         }
       }
     }
+    # exclusions: a failure observed before the exclusion stands
+    note <- NA_character_
+    if (!is.na(excl)) {
+      fail <- res$who_class %in% c("ETF", "LCF", "LPF")
+      keep <- fail && if (!is.na(xday)) {
+        if (excl %in% c("VIO", "SPP")) res$failure_day < xday else res$failure_day <= xday
+      } else excl %in% c("WTH", "LFU")
+      if (keep) {
+        note <- "failure_before_exclusion"
+      } else {
+        if (fail && is.na(xday)) note <- "review_failure_no_exclusion_day"
+        res <- list(who_class = excl, failure_day = NA_real_, etf_reason = NA_character_)
+      }
+    }
     # Censoring (WHO 2009, appendix 9): lost to follow-up, withdrawal and protocol
     # violation on the last scheduled visit attended (on or before the exclusion
     # day if given); other species on the day of infection (exclusion day,
     # otherwise the last visit with data)
-    xday <- if (!is.null(clin$exclusion_day)) suppressWarnings(as.numeric(clin$exclusion_day[i])) else NA_real_
     sched <- v$event_day[v$scheduled & !is.na(v$event_day)]
     if (!is.na(xday)) sched <- sched[sched <= xday]
     if (!is.na(ed)) sched <- sched[sched <= ed]
@@ -115,7 +133,7 @@ classify_who <- function(clin, drugs = default_drugs()) {
                    last_sched)
     data.frame(id = id, end_day = ed, who_class = res$who_class,
                failure_day = res$failure_day, last_visit_day = last_visit, last_scheduled_day = last_sched,
-               time = time, etf_reason = res$etf_reason,
+               time = time, etf_reason = res$etf_reason, exclusion_code = excl, excl_note = note,
                p0 = p0, p2 = p2, p3 = p3, stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, out)

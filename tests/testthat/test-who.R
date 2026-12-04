@@ -65,6 +65,7 @@ test_that("KM censoring follows WHO 2009 appendix 9", {
   s$exclusion_code <- NA; s$exclusion_day <- NA
   s$exclusion_code[1] <- "WTH"; s$exclusion_day[1] <- 16
   s$exclusion_code[2] <- "SPP"; s$exclusion_day[2] <- 21
+  for (v in c("d1", "d2", "d3", "d7", "d14")) s[2, paste0("parasitemia_", v)] <- 0   # no failure before the other species
   s$exclusion_code[3] <- "VIO"; s$day_u1[3] <- 17; s$parasitemia_u1[3] <- 0
   w <- classify_who(clinical_from_df(s)$data)
   expect_equal(w$time[1], 14)                       # last scheduled visit on or before withdrawal

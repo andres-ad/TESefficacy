@@ -15,7 +15,13 @@ classify_who(clin, drugs = default_drugs())
 one row per patient with `who_class`, `failure_day`, `time`, ...
 }
 \description{
-Exclusion codes take precedence. Otherwise: ETF (days 1-3), then the
+Exclusions: a failure (ETF, LCF, LPF) observed before the exclusion stands;
+otherwise the exclusion code is the outcome. With `exclusion_day`, a failure
+counts when it occurred on or before that day (WTH, LFU) or before it (VIO,
+SPP: a violation or another species on the day of the recurrence excludes the
+patient). Without `exclusion_day`, failures of WTH and LFU patients stand (the
+observations precede the withdrawal or loss), while VIO and SPP keep the
+exclusion and are flagged for review (`excl_note`). Otherwise: ETF (days 1-3), then the
 earliest late failure (LCF: parasitaemia with fever or danger signs from
 day 4; LPF: parasitaemia without fever from day 7), then ACPR (negative
 slide on the last scheduled day), otherwise LFU. Failure days of scheduled
