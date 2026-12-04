@@ -6,7 +6,7 @@
 # Reproduces fix_machine_classification.R / compile_databases.R:
 # - "Outra exclusão" + withdrawal reason -> WTH; protocol-violation reasons ->
 #   VIO; other species (exclusion reason, or vivax/ovale/malariae in "Outra
-#   Especie" at any visit, from that day) -> SPP; no reason and incomplete follow-up -> LFU; no
+#   Especie" on a slide not recorded as negative, from that day) -> SPP; no reason and incomplete follow-up -> LFU; no
 #   reason and complete follow-up -> not excluded.
 # - Negative slides recorded only in "Outra Especie" -> parasitaemia 0.
 # - Patient codes "BD2391" -> "BD23-091".
@@ -64,16 +64,6 @@ for (v in names(visits)) {
   clin[[paste0("hb_", v)]] <- num(getcol(paste("Hemoglobina", sfx)))
 }
 
-# corrections agreed with the study team (Mateusz, Dec 2026): parasitaemia found
-# on the final classification form but not on the visit form
-fix_par <- data.frame(id  = c("LL23-006", "LL23-010", "ZP23-067"),
-                      visit = c("d21", "d21", "d35"),
-                      value = c(106, 62, 5107))
-for (k in seq_len(nrow(fix_par))) clin[clin$id == fix_par$id[k], paste0("parasitemia_", fix_par$visit[k])] <- fix_par$value[k]
-# end-of-follow-up slide missing, final classification form filed as ACPR (negative slide)
-clin$parasitemia_d28[clin$id == "BL23-254"] <- 0
-clin$parasitemia_d42[clin$id == "ZP23-012"] <- 0
-
 # exclusions
 abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
              "Abandono Os pais ou acompanhantes retiraram o consentimento")
@@ -98,14 +88,15 @@ clin$exclusion_code <- ifelse(excluded & reason %in% abandon, "WTH",
 table(reason[excluded], clin$exclusion_code[excluded], useNA = "ifany")
 
 # other Plasmodium species during follow-up (WHO 2009: withdrawal) -> SPP from the
-# day it was seen ("Outra Especie" = vivax, ovale, malariae, including mixed entries
-# such as "vivax negativo"). A falciparum failure before that day still stands in the app.
+# day it was seen ("Outra Especie" = vivax, ovale, malariae), only when that slide is
+# not recorded as negative: an entry such as "vivax negativo" with parasitaemia 0 is
+# taken as an entry error. A falciparum failure before that day still stands in the app.
 other_sp <- function(x) !is.na(x) & grepl("vivax|ovale|malariae|knowlesi", x, ignore.case = TRUE)
 spp_day <- rep(NA_real_, nrow(clin))
 for (v in names(visits)) {
   sp <- getcol(paste("Outra Especie", visits[[v]]))
   dd <- if (v %in% names(sched)) rep(sched[[v]], nrow(clin)) else clin[[paste0("day_", v)]]
-  hit <- other_sp(sp) & !is.na(dd)
+  hit <- other_sp(sp) & !is.na(dd) & !(clin[[paste0("parasitemia_", v)]] %in% 0)
   spp_day[hit] <- pmin(spp_day[hit], dd[hit], na.rm = TRUE)
 }
 # patients with another species, and how they were coded before
@@ -117,14 +108,8 @@ clin$exclusion_day <- ifelse(set_spp, spp_day, NA)
 sp_all <- unlist(lapply(visits, function(sfx) getcol(paste("Outra Especie", sfx))))
 sort(unique(sp_all[!is.na(sp_all) & !sp_all %in% c("falciparum", "negativo")]))
 
-# exclusions agreed with the study team: too little data (BL23-295, LL23-031, BL23-380);
-# BD23-090: persistent vomiting on day 2 without microscopy -> lost to follow-up.
-# BL23-205 and BL23-206 ("Outra exclusão" without reason, complete data) are classified
-# from the visit data (ACPR) by the rule above.
-clin$exclusion_code[clin$id %in% c("BL23-295", "LL23-031", "BL23-380", "BD23-090")] <- "LFU"
-
-# check against the site's final classification ("Classification"), which the study
-# team uses for the efficacy endpoints: list every disagreement and look at it
+# check against the site's final classification ("Classification"): list every
+# disagreement and look at it (the classification itself follows the visit data)
 chk <- classify_who(clinical_from_df(clin)$data)
 site_class <- raw$Classification[match(chk$id, raw$Codigo)]
 table(site_class, chk$who_class, useNA = "ifany")
