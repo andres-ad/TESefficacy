@@ -4,7 +4,7 @@ R package and Shiny app for the analysis of antimalarial therapeutic efficacy st
 
 - **WHO classification** of each patient (ETF, LCF, LPF, ACPR, LFU, exclusions) from the visit data.
 - **Recurrence classification** with four methods, side by side:
-  - WHO **2/3** and **3/3** match counting (computed by the app; laboratory calls can be uploaded for concordance);
+  - WHO **2/3** and **3/3** match counting (computed by the app);
   - **Bayesian** classification with [MalReBay](https://github.com/SwissTPH/MalReBay);
   - **ASTER** with [asterTES](https://github.com/EPPIcenter/asterTES) and [dcifer](https://github.com/EPPIcenter/dcifer).
 - **Efficacy**: per-protocol and Kaplan-Meier, uncorrected and PCR-corrected for each method, by site and drug; secondary outcome against clinical failure (ETF + LCF).
@@ -41,7 +41,9 @@ library(TESefficacy)
 run_app(launch.browser = TRUE)
 ```
 
-1. **Data**: download a template (English or Portuguese), fill it in and upload it. Errors and warnings are listed with file, row, patient and column. *Load simulated example* loads a fictitious study to explore the app (also `?example=1` in the URL).
+The interface is available in English, Portuguese and French (selector at the top right, or `?lang=pt` / `?lang=fr` in the URL); tables, figures and the report in English or Portuguese.
+
+1. **Data**: download a template (English or Portuguese), fill it in and upload it. Errors and warnings are listed with file, row, patient and column. The summary counts WHO outcomes per arm; *Definitions* opens the WHO definitions. *Load simulated example* loads a fictitious study to explore the app (also `?example=1` in the URL).
 2. **Settings**: output language (English or Portuguese), early-failure day, handling of indeterminate recurrences, allele tolerance, allele frequencies per site, per arm or pooled, MCMC and ASTER parameters, plausibility limits (with an outlier summary to help choose them), drug concentration analysis.
 3. **Recurrences**: run MalReBay and ASTER; per-patient classification by every method, concordance, posterior probabilities, MCMC convergence, ASTER parameters. A warning appears when MalReBay or asterTES have newer versions on GitHub.
 4. **Results**: tables (each downloadable as Excel or Word), efficacy by method (forest plot), Kaplan-Meier curves with number at risk, drug concentration and failure models (figures downloadable as PDF or PNG).
@@ -72,7 +74,7 @@ All files use the templates (`write_template()` or the app's Data tab); headers 
 | File | Content |
 |---|---|
 | Clinical | One row per patient: site, drug, age, sex, weight, exclusion code (WTH, VIO, SPP, LFU), and per visit `day_`, `parasitemia_`, `fever_`, `temperature_`, `danger_signs_`, `hb_` for scheduled visits `d<day>` and unscheduled visits `u<n>`. Columns can be added for other visits (e.g. `d63`) |
-| Genotypes | One row per sample (day 0 and recurrence): `<marker>_<n>` allele columns (fragment size or allele identifier), optional `pcr_density` (qPCR, used by ASTER) and laboratory 2/3 and 3/3 calls (for concordance). Optional Markers sheet describing the panel |
+| Genotypes | One row per sample (day 0 and recurrence): `<marker>_<n>` allele columns (fragment size or allele identifier), optional `pcr_density` (qPCR, used by ASTER). Optional Markers sheet describing the panel |
 | Day 7 concentration | `id`, `d7_concentration`, `below_loq` |
 | Drugs | Follow-up days and doses per day per drug; weight bands (mg of the artemisinin component per dose). Defaults: AL, ASAQ, DHAP, ASPY |
 

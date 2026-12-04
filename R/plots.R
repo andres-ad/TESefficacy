@@ -114,7 +114,7 @@ plot_probabilities <- function(res) {
   if (is.null(rt) || !nrow(rt)) return(NULL)
   labs <- method_labels(res)
   long <- list()
-  for (k in c("who_2of3", "who_3of3", "lab_2of3", "lab_3of3")) {
+  for (k in c("who_2of3", "who_3of3")) {
     if (k %in% names(rt) && any(!is.na(rt[[k]]))) long[[k]] <- data.frame(id = rt$id, arm = rt$arm, method = labs[[k]], p = call_to_p(rt[[k]]))
   }
   if ("malrebay_p" %in% names(rt)) long$m <- data.frame(id = rt$id, arm = rt$arm, method = labs[["malrebay"]], p = rt$malrebay_p)

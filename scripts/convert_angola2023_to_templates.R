@@ -93,16 +93,8 @@ ce <- read.csv(f_ce, check.names = FALSE, colClasses = "character", na.strings =
 names(ce) <- trimws(names(ce))
 pid <- sub("D[0-9]+$", "", ce$Study_number)
 patient_code <- paste0(substr(pid, 1, 4), "-", formatC(as.integer(substr(pid, 5, nchar(pid))), width = 3, flag = "0"))
-lab_call <- function(x) ifelse(x %in% "RECRUDESCENCE", "R", ifelse(x %in% "NEW INFECTION", "NI",
-                                                               ifelse(x %in% "INDETERMINED", "IND", NA)))
 geno <- data.frame(id = patient_code, day = num(ce$Visit), pcr_density = num(ce$PCR_18S),
-                   lab_2of3 = lab_call(ce$Results_WHO_2_3), lab_3of3 = lab_call(ce$Results_WHO_3_3),
                    stringsAsFactors = FALSE)
-# lab calls are on the day 0 row only: copy to the recurrence row
-for (k in c("lab_2of3", "lab_3of3")) {
-  first <- tapply(geno[[k]], geno$id, function(z) z[!is.na(z)][1])
-  geno[[k]] <- unname(first[geno$id])
-}
 # allele columns: "msp1 RO33_VIC 1" -> RO33_1, "msp2 IC_VIC 1" -> IC_1, "Poly_A HEX 1" -> POLYA_1
 fam <- c(RO33 = "RO33", K1 = "K1", MAD20 = "MAD20", FC27 = "FC27", IC = "IC")
 for (cn in grep("^(msp1|msp2|Poly_A)", names(ce), value = TRUE)) {

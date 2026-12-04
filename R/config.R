@@ -139,23 +139,19 @@ clinical_dictionary <- function(visits = default_visit_ids()) {
 #' @export
 genotype_dictionary <- function() {
   data.frame(
-    key = c("id", "day", "pcr_density", "lab_2of3", "lab_3of3"),
-    en  = c("id", "day", "pcr_density", "lab_2of3", "lab_3of3"),
-    pt  = c("codigo", "dia", "densidade_qpcr", "lab_2de3", "lab_3de3"),
-    type = c("character", "numeric", "numeric", "character", "character"),
-    required = c(TRUE, TRUE, FALSE, FALSE, FALSE),
+    key = c("id", "day", "pcr_density"),
+    en  = c("id", "day", "pcr_density"),
+    pt  = c("codigo", "dia", "densidade_qpcr"),
+    type = c("character", "numeric", "numeric"),
+    required = c(TRUE, TRUE, FALSE),
     desc_en = c(
       "Patient code (same as clinical file)",
       "Day the sample was collected (0 for day 0)",
-      "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative",
-      "Laboratory 2/3 call (R, NI or IND), optional, for concordance only",
-      "Laboratory 3/3 call (R, NI or IND), optional, for concordance only"),
+      "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative"),
     desc_pt = c(
       "C\u00f3digo do paciente (o mesmo do ficheiro cl\u00ednico)",
       "Dia da colheita da amostra (0 para o dia 0)",
-      "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo",
-      "Resultado 2/3 do laborat\u00f3rio (R, NI ou IND), opcional, s\u00f3 para concord\u00e2ncia",
-      "Resultado 3/3 do laborat\u00f3rio (R, NI ou IND), opcional, s\u00f3 para concord\u00e2ncia"),
+      "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo"),
     stringsAsFactors = FALSE
   )
 }

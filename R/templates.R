@@ -19,7 +19,6 @@
       "Amplicon sequencing or any categorical genotype: alleles are identifiers (haplotype IDs or sequences) compared exactly. Add the loci to the Markers sheet with binning_method = exact (loci with non-numeric alleles are detected as exact automatically).",
       "Markers sheet: marker, locus (markers of the same locus are pooled, e.g. the msp1 families), binning_method (msp_glurp, microsatellite or exact) and tolerance_bp (maximum size difference for two fragments to be the same allele). Edit it to describe your panel.",
       "Leave allele cells empty when no fragment was detected. If the sample was PCR negative, write 0 in pcr_density.",
-      "lab_2of3 / lab_3of3 are optional laboratory calls (R, NI, IND) used only to check concordance.",
       "Example rows are fictitious: delete them before entering data."),
     concentration = c(
       "One row per patient with a day 7 drug concentration (e.g. lumefantrine in AL arms, piperaquine in DHAP arms).",
@@ -47,7 +46,6 @@
       "Sequencia\u00e7\u00e3o de amplic\u00f5es ou qualquer gen\u00f3tipo categ\u00f3rico: os alelos s\u00e3o identificadores (IDs de hapl\u00f3tipo ou sequ\u00eancias) comparados exatamente. Acrescente os locos \u00e0 folha Marcadores com binning_method = exact (os locos com alelos n\u00e3o num\u00e9ricos s\u00e3o detetados automaticamente como exact).",
       "Folha Marcadores: marker, locus (marcadores do mesmo locus s\u00e3o agrupados, por exemplo as fam\u00edlias de msp1), binning_method (msp_glurp, microsatellite ou exact) e tolerance_bp (diferen\u00e7a m\u00e1xima de tamanho para dois fragmentos serem o mesmo alelo). Edite-a para descrever o seu painel.",
       "Deixe as c\u00e9lulas vazias quando n\u00e3o for detetado nenhum fragmento. Se a amostra for PCR negativa, escreva 0 em densidade_qpcr.",
-      "lab_2de3 / lab_3de3 s\u00e3o resultados opcionais do laborat\u00f3rio (R, NI, IND), usados s\u00f3 para verificar a concord\u00e2ncia.",
       "As linhas de exemplo s\u00e3o fict\u00edcias: elimine-as antes de introduzir os dados."),
     concentration = c(
       "Uma linha por paciente com concentra\u00e7\u00e3o do f\u00e1rmaco no dia 7 (por exemplo, lumefantrina nos bra\u00e7os AL, piperaquina nos bra\u00e7os DHAP).",
@@ -82,7 +80,6 @@
 
 .example_genotypes <- function() {
   data.frame(id = c("EX-002", "EX-002"), day = c(0, 21), pcr_density = c(15320.5, 2210.8),
-             lab_2of3 = c("NI", NA), lab_3of3 = c("NI", NA),
              K1_1 = c(201, NA), K1_2 = c(NA, NA), MAD20_1 = c(NA, 219), MAD20_2 = c(NA, NA),
              RO33_1 = c(126, 126), RO33_2 = c(NA, NA),
              FC27_1 = c(NA, 372), FC27_2 = c(NA, NA), IC_1 = c(528, 561), IC_2 = c(NA, NA),

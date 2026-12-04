@@ -85,8 +85,6 @@ method_labels <- function(prep = NULL) {
   out <- c(uncorrected = "Uncorrected",
     who_2of3 = paste0("WHO ", lab[["loose"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (loose rule)" else ""),
     who_3of3 = paste0("WHO ", lab[["strict"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (strict rule)" else ""),
-    lab_2of3 = "Laboratory 2/3 call",
-    lab_3of3 = "Laboratory 3/3 call",
     malrebay = "Bayesian (MalReBay)",
     aster = "ASTER")
   setNames(tr(out, prep$settings$output_lang), names(out))
@@ -104,8 +102,6 @@ build_methods <- function(prep) {
     ms$who_2of3 <- mk("who_2of3", call_to_p(rt$who_2of3))
     ms$who_3of3 <- mk("who_3of3", call_to_p(rt$who_3of3))
   }
-  if (any(!is.na(rt$lab_2of3))) ms$lab_2of3 <- mk("lab_2of3", call_to_p(rt$lab_2of3))
-  if (any(!is.na(rt$lab_3of3))) ms$lab_3of3 <- mk("lab_3of3", call_to_p(rt$lab_3of3))
   if (!is.null(prep$malrebay)) ms$malrebay <- mk("malrebay", rt$malrebay_p, prep$malrebay$draws)
   if (!is.null(prep$aster)) ms$aster <- mk("aster", rt$aster_p)
   ms

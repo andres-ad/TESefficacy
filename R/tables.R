@@ -121,7 +121,7 @@ arm_order <- function(who, drugs = default_drugs()) {
 .primary_calls <- function(prep) {
   rt <- prep$recurrences; pm <- prep$settings$primary_method; thr <- prep$settings$prob_threshold
   if (is.null(rt) || !nrow(rt)) return(setNames(character(), character()))
-  v <- if (pm %in% c("who_2of3", "who_3of3", "lab_2of3", "lab_3of3") && pm %in% names(rt)) rt[[pm]] else
+  v <- if (pm %in% c("who_2of3", "who_3of3") && pm %in% names(rt)) rt[[pm]] else
     if (pm == "malrebay" && "malrebay_p" %in% names(rt)) ifelse(is.na(rt$malrebay_p), "IND", ifelse(rt$malrebay_p >= thr, "R", "NI")) else
     if (pm == "aster" && "aster_p" %in% names(rt)) ifelse(is.na(rt$aster_p), "IND", ifelse(rt$aster_p >= thr, "R", "NI")) else
     rt$who_2of3
@@ -250,15 +250,13 @@ arm_order <- function(who, drugs = default_drugs()) {
   loci <- if (!is.null(prep$match)) attr(prep$match, "loci") else character()
   labs <- method_labels(prep)
   cols <- c("id", "arm", "who_class", "failure_day", "status", loci, "who_2of3", "who_3of3",
-            "lab_2of3", "lab_3of3", "malrebay_p", "aster_p")
+            "malrebay_p", "aster_p")
   cols <- cols[cols %in% names(rt)]
   d <- rt[, cols]
-  if (all(is.na(d$lab_2of3))) d$lab_2of3 <- NULL
-  if (all(is.na(d$lab_3of3))) d$lab_3of3 <- NULL
   for (k in c("malrebay_p", "aster_p")) if (k %in% names(d)) d[[k]] <- .f(d[[k]], 3)
   d[] <- lapply(d, function(x) { x <- as.character(x); x[is.na(x)] <- "\u2013"; x })
   nm <- c(id = "Patient", arm = "Arm", who_class = "WHO class", failure_day = "Day", status = "Genotyping",
-          who_2of3 = labs[["who_2of3"]], who_3of3 = labs[["who_3of3"]], lab_2of3 = "Lab 2/3", lab_3of3 = "Lab 3/3",
+          who_2of3 = labs[["who_2of3"]], who_3of3 = labs[["who_3of3"]],
           malrebay_p = "MalReBay P(R)", aster_p = "ASTER P(R)")
   names(d) <- ifelse(names(d) %in% names(nm), nm[names(d)], names(d))
   list(id = "t8", title = "Table 8. Classification of late treatment failures by method", data = d,
@@ -274,7 +272,7 @@ arm_order <- function(who, drugs = default_drugs()) {
   thr <- prep$settings$prob_threshold
   calls <- list()
   labs <- method_labels(prep)
-  for (k in c("who_2of3", "who_3of3", "lab_2of3", "lab_3of3")) if (k %in% names(rt) && any(!is.na(rt[[k]]))) calls[[labs[[k]]]] <- rt[[k]]
+  for (k in c("who_2of3", "who_3of3")) if (k %in% names(rt) && any(!is.na(rt[[k]]))) calls[[labs[[k]]]] <- rt[[k]]
   if ("malrebay_p" %in% names(rt)) calls[[labs[["malrebay"]]]] <- ifelse(is.na(rt$malrebay_p), NA, ifelse(rt$malrebay_p >= thr, "R", "NI"))
   if ("aster_p" %in% names(rt)) calls[[labs[["aster"]]]] <- ifelse(is.na(rt$aster_p), NA, ifelse(rt$aster_p >= thr, "R", "NI"))
   if (length(calls) < 2) return(NULL)

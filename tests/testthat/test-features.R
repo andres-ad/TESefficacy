@@ -69,3 +69,12 @@ test_that("exports produce Excel, Word and PDF files", {
   expect_true(all(file.exists(file.path(d, c("a.xlsx", "t.docx", "t5.xlsx", "f.pdf")))))
   expect_true("outlier_summary" %in% openxlsx::getSheetNames(file.path(d, "a.xlsx")))
 })
+
+test_that("interface dictionary is complete in the three languages", {
+  d <- TESefficacy:::.ui_dict
+  expect_false(any(duplicated(d$key)))
+  expect_true(all(nzchar(d$en) & nzchar(d$pt) & nzchar(d$fr)))
+  expect_equal(TESefficacy:::.class_abbr(c("ACPR", "ETF", "LCF", "LPF"), "fr"), c("RCPA", "ETP", "ECT", "EPT"))
+  expect_equal(TESefficacy:::.ui("data_line", "pt", 10L, 2L, 3L, 1L, 0L),
+               "10 pacientes em 2 braços; 3 falhas terapêuticas tardias, 1 com genótipos do dia 0 e da recorrência; 0 aviso(s).")
+})

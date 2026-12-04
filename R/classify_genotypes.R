@@ -14,16 +14,14 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
   if (!nrow(ltf)) {
     return(data.frame(id = character(), arm = character(), site = character(), drug = character(),
                       who_class = character(), failure_day = numeric(), rec_day = numeric(),
-                      status = character(), lab_2of3 = character(), lab_3of3 = character(),
-                      stringsAsFactors = FALSE))
+                      status = character(), stringsAsFactors = FALSE))
   }
   smp <- if (is.null(geno)) NULL else geno$samples
   out <- lapply(seq_len(nrow(ltf)), function(i) {
     id <- ltf$id[i]; fd <- ltf$failure_day[i]
     s <- if (is.null(smp)) smp else smp[smp$id == id, , drop = FALSE]
-    rec_day <- NA_real_; status <- "not genotyped"; lab2 <- NA; lab3 <- NA
+    rec_day <- NA_real_; status <- "not genotyped"
     if (!is.null(s) && nrow(s)) {
-      lab2 <- s$lab_2of3[!is.na(s$lab_2of3)][1]; lab3 <- s$lab_3of3[!is.na(s$lab_3of3)][1]
       s0 <- s[s$day == 0, , drop = FALSE]; sr <- s[s$day > 0, , drop = FALSE]
       if (nrow(sr)) rec_day <- sr$day[which.min(abs(sr$day - fd))]
       if (!nrow(s0)) status <- "no day 0 sample"
@@ -34,7 +32,7 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
     }
     data.frame(id = id, arm = ltf$arm[i], site = ltf$site[i], drug = ltf$drug[i],
                who_class = ltf$who_class[i], failure_day = fd, rec_day = rec_day,
-               status = status, lab_2of3 = lab2, lab_3of3 = lab3, stringsAsFactors = FALSE)
+               status = status, stringsAsFactors = FALSE)
   })
   do.call(rbind, out)
 }

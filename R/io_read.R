@@ -340,6 +340,8 @@ merge_markers <- function(base, extra) {
 genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = NULL,
                               lang = NULL, file = "genotypes") {
   dict <- genotype_dictionary()
+  # laboratory 2/3 and 3/3 calls of older templates are ignored
+  raw <- raw[, !grepl("^lab[_ ]?[23]\\s*(of|de|_)\\s*3$", trimws(tolower(names(raw)))), drop = FALSE]
   st <- .standardise_names(raw, dict)
   df <- st$df
   mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
@@ -352,15 +354,6 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
   df <- df[!is.na(df$id), , drop = FALSE]
   df$day <- .num(df$day)
   df$pcr_density <- .num(df$pcr_density)
-  norm_call <- function(x) {
-    x <- toupper(trimws(x))
-    dplyr::case_when(x %in% c("R", "REC", "RECRUDESCENCE", "RECRUDESCENCIA", "RECRUDESC\u00caNCIA") ~ "R",
-                     x %in% c("NI", "NEW", "NEW INFECTION", "NOVA INFEC\u00c7\u00c3O", "NOVA INFECCAO", "REINFECTION") ~ "NI",
-                     x %in% c("IND", "INDETERMINATE", "INDETERMINED", "INDETERMINADO", "UNK") ~ "IND",
-                     TRUE ~ NA_character_)
-  }
-  df$lab_2of3 <- norm_call(df$lab_2of3)
-  df$lab_3of3 <- norm_call(df$lab_3of3)
 
   # duplicates
   key <- paste(df$id, df$day)
@@ -411,7 +404,7 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
   long$locus <- markers$locus[match(long$marker, markers$marker)]
   long <- unique(long[, c("id", "day", "marker", "locus", "allele", "size")])
 
-  samples <- df[, c("id", "day", "pcr_density", "lab_2of3", "lab_3of3")]
+  samples <- df[, c("id", "day", "pcr_density")]
   samples$n_alleles <- vapply(seq_len(nrow(samples)), function(i)
     sum(long$id == samples$id[i] & long$day == samples$day[i]), integer(1))
 

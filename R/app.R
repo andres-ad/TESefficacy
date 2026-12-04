@@ -10,6 +10,15 @@ run_app <- function(...) {
 
 .num_in <- function(id, label, value, ...) shiny::numericInput(id, label, value, width = "100%", ...)
 
+# radio buttons / checkboxes whose choice labels follow the interface language
+.radio <- function(id, label, keys, values, ...) shiny::radioButtons(id, label, choiceNames = lapply(keys, .t), choiceValues = values, ...)
+.dl <- function(id, key, ...) shiny::downloadButton(id, .t(key), ...)
+.file <- function(id, key, accept) shiny::fileInput(id, .t(key), accept = accept, buttonLabel = .t("browse"), placeholder = .ui("no_file"))
+.hdr <- function(key, link_id = NULL, link_key = NULL, extra = NULL)
+  bslib::card_header(shiny::div(class = "d-flex justify-content-between align-items-center gap-2", .t(key),
+    shiny::div(class = "d-flex gap-2 align-items-center",
+               if (!is.null(link_id)) shiny::actionLink(link_id, shiny::tagList(shiny::icon("circle-info"), " ", .t(link_key))), extra)))
+
 app_ui <- function() {
   s <- default_settings()
   bslib::page_navbar(
@@ -17,189 +26,191 @@ app_ui <- function() {
     fillable = FALSE,
     theme = bslib::bs_theme(bootswatch = "flatly", base_font = bslib::font_collection("Arial", "sans-serif")),
     id = "nav",
+    header = shiny::tags$head(shiny::tags$script(shiny::HTML(.ui_js)),
+                              shiny::tags$style(shiny::HTML("#ui_lang .form-check-label{color:#fff} #ui_lang{margin:0} #ui_lang .shiny-options-group{margin-top:6px}"))),
     # ---------------------------------------------------------------- Data
     bslib::nav_panel(
-      "1. Data", value = "data",
+      .t("nav_data"), value = "data",
       bslib::layout_columns(
         col_widths = c(4, 8),
         bslib::card(
-          bslib::card_header("Templates"),
-          shiny::radioButtons("tpl_lang", "Language", setNames(c("en", "pt"), c("English", "Portugu\u00eas")), inline = TRUE),
-          shiny::downloadButton("tpl_clin", "Clinical data", class = "btn-sm mb-1"),
-          shiny::downloadButton("tpl_geno", "Genotypes (CE)", class = "btn-sm mb-1"),
-          shiny::downloadButton("tpl_conc", "Day 7 drug concentration", class = "btn-sm mb-1"),
-          shiny::downloadButton("tpl_drugs", "Drugs and dosing bands", class = "btn-sm mb-1"),
-          shiny::helpText("Each template has a Data sheet with example rows, a Dictionary and Instructions.")
+          bslib::card_header(.t("templates")),
+          shiny::radioButtons("tpl_lang", .t("tpl_language"), setNames(c("en", "pt"), c("English", "Portugu\u00eas")), inline = TRUE),
+          .dl("tpl_clin", "tpl_clin", class = "btn-sm mb-1"),
+          .dl("tpl_geno", "tpl_geno", class = "btn-sm mb-1"),
+          .dl("tpl_conc", "tpl_conc", class = "btn-sm mb-1"),
+          .dl("tpl_drugs", "tpl_drugs", class = "btn-sm mb-1"),
+          shiny::helpText(.t("tpl_help"))
         ),
         bslib::card(
-          bslib::card_header("Upload"),
-          shiny::helpText("Files in the template format, with English or Portuguese column names (detected automatically). Excel or CSV."),
-          bslib::layout_columns(fill = FALSE, 
-            col_widths = c(6, 6),
-            shiny::fileInput("f_clin", "Clinical data (required)", accept = c(".xlsx", ".xls", ".csv")),
-            shiny::fileInput("f_geno", "Genotypes (optional)", accept = c(".xlsx", ".xls", ".csv")),
-            shiny::fileInput("f_conc", "Day 7 drug concentration (optional)", accept = c(".xlsx", ".xls", ".csv")),
-            shiny::fileInput("f_drugs", "Drug table and dosing bands (optional; default: AL, ASAQ, DHAP, ASPY)", accept = ".xlsx")
+          bslib::card_header(.t("upload")),
+          shiny::helpText(.t("upload_help")),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
+            .file("f_clin", "f_clin", c(".xlsx", ".xls", ".csv")),
+            .file("f_geno", "f_geno", c(".xlsx", ".xls", ".csv")),
+            .file("f_conc", "f_conc", c(".xlsx", ".xls", ".csv")),
+            .file("f_drugs", "f_drugs", ".xlsx")
           ),
           shiny::div(
-            shiny::actionButton("load", "Load and check data", class = "btn-primary"),
-            shiny::actionButton("load_example", "Load simulated example", class = "btn-outline-secondary")
+            shiny::actionButton("load", .t("load"), class = "btn-primary"),
+            shiny::actionButton("load_example", .t("load_example"), class = "btn-outline-secondary")
           )
         )
       ),
       bslib::layout_columns(
         col_widths = c(5, 7),
-        bslib::card(bslib::card_header("Summary"), shiny::uiOutput("data_summary"),
-                    DT::DTOutput("who_counts")),
-        bslib::card(bslib::card_header("Data checks"), DT::DTOutput("issues"))
+        bslib::card(.hdr("summary", "show_defs", "definitions"),
+                    shiny::div(shiny::uiOutput("data_summary"), DT::DTOutput("who_counts"), shiny::uiOutput("class_legend"))),
+        bslib::card(bslib::card_header(.t("data_checks")), DT::DTOutput("issues"))
       )
     ),
     # ---------------------------------------------------------------- Settings
     bslib::nav_panel(
-      "2. Settings", value = "settings",
+      .t("nav_settings"), value = "settings",
       bslib::layout_columns(
         col_widths = c(4, 4, 4),
-        bslib::card(
-          bslib::card_header("Efficacy"),
-          shiny::radioButtons("output_lang", "Language of tables, figures and report",
-                              setNames(c("en", "pt"), c("English", "Portugu\u00eas")), inline = TRUE),
-          .num_in("early_day", "Late failures before this day are failures without genotyping", s$early_day, min = 4, max = 14),
-          shiny::radioButtons("ind", "Indeterminate recurrences in Kaplan-Meier",
-                              c("Exclude" = "exclude", "Censor on day of recurrence" = "censor")),
-          shiny::selectInput("primary_method", "Classification shown in outcome tables and secondary outcome",
-                             c("WHO 2/3" = "who_2of3", "WHO 3/3" = "who_3of3")),
-          .num_in("prob_threshold", "Probability threshold to display probabilistic calls", s$prob_threshold, min = 0, max = 1, step = 0.05),
-          .num_in("n_draws", "Monte Carlo draws (probabilistic methods)", s$n_draws, min = 100, step = 100)
+        shiny::div(
+          bslib::card(
+            bslib::card_header(.t("efficacy")),
+            shiny::radioButtons("output_lang", .t("output_lang"),
+                                setNames(c("en", "pt"), c("English", "Portugu\u00eas")), inline = TRUE),
+            shiny::helpText(class = "mt-n2", .t("output_lang_help")),
+            .num_in("early_day", .t("early_day"), s$early_day, min = 4, max = 14),
+            .radio("ind", .t("ind"), c("ind_excl", "ind_cens"), c("exclude", "censor")),
+            shiny::selectInput("primary_method", .t("primary_method"), c("WHO 2/3" = "who_2of3", "WHO 3/3" = "who_3of3")),
+            .num_in("prob_threshold", .t("prob_threshold"), s$prob_threshold, min = 0, max = 1, step = 0.05),
+            .num_in("n_draws", .t("n_draws"), s$n_draws, min = 100, step = 100)
+          ),
+          bslib::card(
+            bslib::card_header(.t("plaus")),
+            shiny::helpText(.t("plaus_help")),
+            bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
+              .num_in("hb_min", "Hb min (g/dL)", s$limits$hb_min),
+              .num_in("hb_max", "Hb max (g/dL)", s$limits$hb_max),
+              .num_in("waz_min", .t("waz_min"), s$limits$waz_min),
+              .num_in("waz_max", .t("waz_max"), s$limits$waz_max),
+              .num_in("wt_min10", .t("wt_min10"), s$limits$weight_min_over10),
+              .num_in("wt_max10", .t("wt_max10"), s$limits$weight_max_over10)),
+            shiny::actionLink("show_outliers", shiny::tagList(shiny::icon("chart-column"), " ", .t("show_outliers")))
+          )
         ),
         bslib::card(
-          bslib::card_header("Genotyping"),
-          shiny::radioButtons("group", "Allele frequencies estimated", c("Per site" = "site", "Per arm" = "arm", "Pooled" = "pooled"), inline = TRUE),
-          shiny::radioButtons("tol_source", "Allele tolerance (fragment sizes)",
-                              c("Markers table (genotype file or defaults)" = "table", "Override below" = "override")),
+          bslib::card_header(.t("genotyping")),
+          .radio("group", .t("group"), c("per_site", "per_arm", "pooled"), c("site", "arm", "pooled"), inline = TRUE),
+          .radio("tol_source", .t("tol_source"), c("tol_table", "tol_override"), c("table", "override")),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("tol_msp", "msp1/msp2/glurp (bp)", 2, min = 0, step = 1),
-            .num_in("tol_micro", "Microsatellites (bp)", 3, min = 0, step = 1)),
-          DT::DTOutput("markers_tab"),
+            .num_in("tol_micro", .t("tol_micro"), 3, min = 0, step = 1)),
+          shiny::div(DT::DTOutput("markers_tab")),
           shiny::h6("MalReBay (MCMC)"),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
-            .num_in("mcmc_chains", "Chains", s$mcmc$n_chains, min = 1),
-            .num_in("mcmc_iter", "Iterations", s$mcmc$iter, min = 200, step = 100),
-            .num_in("mcmc_burn", "Burn-in fraction", s$mcmc$burn_in_frac, min = 0.1, max = 0.9, step = 0.05),
-            .num_in("mcmc_seed", "Seed", s$mcmc$random_seed)),
+            .num_in("mcmc_chains", .t("chains"), s$mcmc$n_chains, min = 1),
+            .num_in("mcmc_iter", .t("iterations"), s$mcmc$iter, min = 200, step = 100),
+            .num_in("mcmc_burn", .t("burnin"), s$mcmc$burn_in_frac, min = 0.1, max = 0.9, step = 0.05),
+            .num_in("mcmc_seed", .t("seed"), s$mcmc$random_seed)),
           shiny::h6("ASTER"),
-          shiny::textInput("pdet_breaks", "Density breaks (/\u00b5L)", paste(s$pdet$breaks, collapse = ", ")),
-          shiny::textInput("pdet_pmiss", "Probability of missing a strain in each density class", paste(s$pdet$pmiss, collapse = ", ")),
+          shiny::textInput("pdet_breaks", .t("pdet_breaks"), paste(s$pdet$breaks, collapse = ", ")),
+          shiny::textInput("pdet_pmiss", .t("pdet_pmiss"), paste(s$pdet$pmiss, collapse = ", ")),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
-            .num_in("aster_prior", "Prior P(recrudescence)", s$aster_prior, min = 0.01, max = 0.99, step = 0.05),
-            shiny::radioButtons("aster_post", "Posterior", c("Empirical Bayes" = "empirical", "Fixed prior" = "user"))),
+            .num_in("aster_prior", .t("aster_prior"), s$aster_prior, min = 0.01, max = 0.99, step = 0.05),
+            .radio("aster_post", .t("posterior"), c("empirical", "fixed_prior"), c("empirical", "user"))),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
-            shiny::radioButtons("aster_add_new", "Add clear new infections to allele frequencies",
-                                c("If few day 0 samples" = "auto", "Always" = "always", "Never" = "never")),
-            .num_in("aster_min_d0", "Minimum day 0 samples per group", s$aster_min_d0, min = 0, step = 5))
+            .radio("aster_add_new", .t("add_new"), c("add_auto", "always", "never"), c("auto", "always", "never")),
+            .num_in("aster_min_d0", .t("min_d0"), s$aster_min_d0, min = 0, step = 5))
         ),
         bslib::card(
-          bslib::card_header("Plausibility limits and day 7 drug concentration"),
-          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
-            .num_in("hb_min", "Hb min (g/dL)", s$limits$hb_min),
-            .num_in("hb_max", "Hb max (g/dL)", s$limits$hb_max),
-            .num_in("waz_min", "WAZ min", s$limits$waz_min),
-            .num_in("waz_max", "WAZ max", s$limits$waz_max),
-            .num_in("wt_min10", "Weight min, >10 y (kg)", s$limits$weight_min_over10),
-            .num_in("wt_max10", "Weight max, >10 y (kg)", s$limits$weight_max_over10)),
-          shiny::actionLink("show_outliers", "Outlier summary (updates with the limits)"),
-          shiny::selectInput("conc_drug", "Arms with concentrations (drug)", choices = default_drugs()$drug,
+          bslib::card_header(.t("tpl_conc")),
+          shiny::selectInput("conc_drug", .t("conc_drug"), choices = default_drugs()$drug,
                              selected = s$conc_drug, multiple = TRUE),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
-            shiny::textInput("conc_name", "Analyte", s$conc_name),
-            shiny::textInput("conc_unit", "Unit", s$conc_unit),
-            .num_in("conc_thr", "Threshold (empty = none)", s$conc_threshold, step = 0.05),
-            .num_in("conc_lloq", "LLOQ (empty = unknown)", NA, step = 0.001)),
-          shiny::checkboxGroupInput("conc_covs", "Multivariable model: adjust site for",
-                                    c("Dose (mg/kg/day)" = "dose", "Weight-for-age z-score" = "waz", "Age" = "age", "Sex" = "sex"),
+            shiny::textInput("conc_name", .t("analyte"), s$conc_name),
+            shiny::textInput("conc_unit", .t("unit"), s$conc_unit),
+            .num_in("conc_thr", .t("conc_thr"), s$conc_threshold, step = 0.05),
+            .num_in("conc_lloq", .t("conc_lloq"), NA, step = 0.001)),
+          shiny::checkboxGroupInput("conc_covs", .t("conc_covs"),
+                                    choiceNames = lapply(c("cov_dose", "cov_waz", "cov_age", "cov_sex"), .t),
+                                    choiceValues = c("dose", "waz", "age", "sex"),
                                     selected = s$conc_covariates, inline = TRUE),
-          shiny::radioButtons("conc_pop", "Multivariable model: participants",
-                              c("ACPR only" = "acpr", "All, adjusted for outcome" = "all"), inline = TRUE)
+          .radio("conc_pop", .t("conc_pop"), c("pop_acpr", "pop_all"), c("acpr", "all"), inline = TRUE)
         )
       )
     ),
     # ---------------------------------------------------------------- Classification
     bslib::nav_panel(
-      "3. Recurrences", value = "recurrences",
+      .t("nav_rec"), value = "recurrences",
       bslib::layout_columns(
         col_widths = c(4, 8),
         bslib::card(
-          bslib::card_header("Run classifiers"),
+          bslib::card_header(.t("run_classifiers")),
           shiny::uiOutput("avail"),
-          shiny::actionButton("run_mr", "Run MalReBay", class = "btn-primary mb-2"),
-          shiny::actionButton("run_ast", "Run ASTER", class = "btn-primary mb-2"),
+          shiny::actionButton("run_mr", .t("run_mr"), class = "btn-primary mb-2"),
+          shiny::actionButton("run_ast", .t("run_ast"), class = "btn-primary mb-2"),
           shiny::uiOutput("run_status"),
-          shiny::helpText("WHO 2/3 and 3/3 match counting are computed automatically. MalReBay can take several minutes per site.")
+          shiny::helpText(.t("rec_help"))
         ),
-        bslib::card(bslib::card_header("Concordance between methods"), DT::DTOutput("concord"))
+        bslib::card(.hdr("concordance", "show_defs2", "definitions"), DT::DTOutput("concord"))
       ),
-      bslib::card(bslib::card_header("Late treatment failures"), DT::DTOutput("rec_table"), full_screen = TRUE),
+      bslib::card(bslib::card_header(.t("ltf")), DT::DTOutput("rec_table"), full_screen = TRUE),
       bslib::layout_columns(
         col_widths = c(7, 5),
-        bslib::card(bslib::card_header(shiny::div(class = "d-flex justify-content-between", "Recrudescence probability by method",
-                                                  shiny::div(shiny::downloadButton("fig_prob_pdf", "PDF", class = "btn-sm"),
-                                                             shiny::downloadButton("fig_prob_png", "PNG", class = "btn-sm")))),
+        bslib::card(.hdr("prob_title", extra = shiny::tagList(.dl("fig_prob_pdf", "PDF", class = "btn-sm"), .dl("fig_prob_png", "PNG", class = "btn-sm"))),
                     shiny::plotOutput("prob_plot", height = "650px"), full_screen = TRUE),
-        bslib::card(bslib::card_header("MalReBay convergence"), DT::DTOutput("mr_conv"),
-                    bslib::card_header("ASTER parameters by group"), DT::DTOutput("aster_params"))
+        shiny::div(
+          bslib::card(.hdr("mr_conv", "help_conv", "what"), DT::DTOutput("mr_conv")),
+          bslib::card(.hdr("aster_params", "help_aster", "what"), DT::DTOutput("aster_params")))
       )
     ),
     # ---------------------------------------------------------------- Results
     bslib::nav_panel(
-      "4. Results", value = "results",
+      .t("nav_results"), value = "results",
       bslib::navset_card_tab(
-        bslib::nav_panel("Tables",
+        bslib::nav_panel(.t("tables"),
                          shiny::div(class = "d-flex gap-2 align-items-end",
                                     shiny::selectInput("tab_id", NULL, choices = NULL, width = "60%"),
-                                    shiny::downloadButton("tab_xlsx", "Excel", class = "btn-sm mb-3"),
-                                    shiny::downloadButton("tab_docx", "Word", class = "btn-sm mb-3")),
+                                    .dl("tab_xlsx", "Excel", class = "btn-sm mb-3"),
+                                    .dl("tab_docx", "Word", class = "btn-sm mb-3")),
                          shiny::uiOutput("tab_html")),
-        bslib::nav_panel("Efficacy by method",
+        bslib::nav_panel(.t("eff_by_method"),
                          shiny::div(class = "d-flex gap-2",
-                                    shiny::radioButtons("forest_an", NULL, c("Kaplan-Meier" = "KM", "Per protocol" = "PP"), inline = TRUE),
-                                    shiny::downloadButton("fig_forest_pdf", "PDF", class = "btn-sm"),
-                                    shiny::downloadButton("fig_forest_png", "PNG", class = "btn-sm")),
+                                    shiny::radioButtons("forest_an", NULL, choiceNames = list("Kaplan-Meier", .t("per_protocol")),
+                                                        choiceValues = c("KM", "PP"), inline = TRUE),
+                                    .dl("fig_forest_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_forest_png", "PNG", class = "btn-sm")),
                          shiny::plotOutput("forest", height = "600px")),
-        bslib::nav_panel("Kaplan-Meier curves",
+        bslib::nav_panel(.t("km_curves"),
                          shiny::div(class = "d-flex gap-3",
-                                    shiny::selectInput("km_method", "Method", c("Uncorrected" = "uncorrected")),
-                                    shiny::radioButtons("km_outcome", "Outcome", c("Any failure" = "any", "Clinical failure (ETF, LCF)" = "clinical"), inline = TRUE),
-                                    shiny::downloadButton("fig_km_pdf", "PDF", class = "btn-sm"),
-                                    shiny::downloadButton("fig_km_png", "PNG", class = "btn-sm")),
+                                    shiny::selectInput("km_method", .t("method"), c("Uncorrected" = "uncorrected")),
+                                    .radio("km_outcome", .t("outcome"), c("any_failure", "clin_failure"), c("any", "clinical"), inline = TRUE),
+                                    .dl("fig_km_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_km_png", "PNG", class = "btn-sm")),
                          shiny::plotOutput("km", height = "550px")),
-        bslib::nav_panel("Drug concentration",
+        bslib::nav_panel(.t("drug_conc"),
                          shiny::div(class = "d-flex gap-2",
-                                    shiny::radioButtons("conc_by", NULL, c("By outcome" = "outcome", "By genotyped outcome" = "outcome_geno", "ACPR by site" = "site"), inline = TRUE),
-                                    shiny::downloadButton("fig_conc_pdf", "PDF", class = "btn-sm"),
-                                    shiny::downloadButton("fig_conc_png", "PNG", class = "btn-sm")),
+                                    .radio("conc_by", NULL, c("by_outcome", "by_geno_outcome", "acpr_by_site"), c("outcome", "outcome_geno", "site"), inline = TRUE),
+                                    .dl("fig_conc_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_conc_png", "PNG", class = "btn-sm")),
                          shiny::plotOutput("conc_plot", height = "450px"),
-                         shiny::div(class = "d-flex gap-2", shiny::h6("Failure vs concentration (crude and adjusted)"),
-                                    shiny::downloadButton("fig_cf_pdf", "PDF", class = "btn-sm"),
-                                    shiny::downloadButton("fig_cf_png", "PNG", class = "btn-sm")),
+                         shiny::div(class = "d-flex gap-2", shiny::h6(.t("fail_vs_conc")),
+                                    .dl("fig_cf_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_cf_png", "PNG", class = "btn-sm")),
                          shiny::plotOutput("cf_plot", height = "320px"))
       )
     ),
     # ---------------------------------------------------------------- Download
     bslib::nav_panel(
-      "5. Download", value = "download",
+      .t("nav_download"), value = "download",
       bslib::card(
-        bslib::card_header("Downloads"),
-        shiny::textInput("rep_title", "Report title (empty = default in the output language)", "", width = "60%"),
+        bslib::card_header(.t("downloads")),
+        shiny::textInput("rep_title", .t("rep_title"), "", width = "60%"),
         shiny::div(class = "d-flex flex-wrap gap-2",
-                   shiny::downloadButton("dl_html", "Report (HTML)"),
-                   shiny::downloadButton("dl_docx", "Report (Word)"),
-                   shiny::downloadButton("dl_xlsx", "Tables (Excel)"),
-                   shiny::downloadButton("dl_figs", "Figures (PDF and PNG, zip)"),
-                   shiny::downloadButton("dl_tables_docx", "Tables (Word)"),
-                   shiny::downloadButton("dl_patients", "Patient-level results (CSV)"),
-                   shiny::downloadButton("dl_rds", "Full results object (RDS)")),
-        shiny::helpText("The RDS file can be loaded in R with readRDS() to reproduce tables and figures with the package functions.")
+                   .dl("dl_html", "dl_html"), .dl("dl_docx", "dl_docx"), .dl("dl_xlsx", "dl_xlsx"),
+                   .dl("dl_figs", "dl_figs"), .dl("dl_tables_docx", "dl_tables_docx"),
+                   .dl("dl_patients", "dl_patients"), .dl("dl_rds", "dl_rds")),
+        shiny::helpText(.t("rds_help"))
       )
-    )
+    ),
+    bslib::nav_spacer(),
+    bslib::nav_item(shiny::radioButtons("ui_lang", NULL, c(EN = "en", PT = "pt", FR = "fr"), inline = TRUE))
   )
 }
 
@@ -207,6 +218,14 @@ app_server <- function(input, output, session) {
   rv <- shiny::reactiveValues(clin = NULL, geno = NULL, conc = NULL, drugs = default_drugs(),
                               bands = default_dosing_bands(), mr = NULL, mr_key = NULL,
                               ast = NULL, ast_key = NULL, log = NULL)
+
+  # ---- interface language
+  lang <- shiny::reactive(if (is.null(input$ui_lang) || !input$ui_lang %in% .ui_langs) "en" else input$ui_lang)
+  U <- function(key, ...) .ui(key, lang(), ...)
+  shiny::observeEvent(lang(), {
+    session$sendCustomMessage("tes-i18n", .ui_message(lang()))
+    if (lang() %in% c("en", "pt")) shiny::updateRadioButtons(session, "output_lang", selected = lang())
+  })
 
   # ---- templates
   tpl <- function(type) shiny::downloadHandler(
@@ -228,13 +247,13 @@ app_server <- function(input, output, session) {
       }
       lu <- if (!is.null(input$f_conc)) concentration_from_df(.read_any(input$f_conc$datapath), ids, file = input$f_conc$name)
       list(cl = cl, ge = ge, lu = lu)
-    }, error = function(e) { shiny::showNotification(paste("Could not read the files:", conditionMessage(e)), type = "error", duration = NULL); NULL })
+    }, error = function(e) { shiny::showNotification(paste(U("read_fail"), conditionMessage(e)), type = "error", duration = NULL); NULL })
     if (is.null(res)) return()
     rv$clin <- res$cl; rv$geno <- res$ge; rv$conc <- res$lu
     shiny::updateSelectInput(session, "conc_drug", choices = rv$drugs$drug,
                              selected = intersect(input$conc_drug, rv$drugs$drug))
     rv$mr <- NULL; rv$ast <- NULL
-    shiny::showNotification("Data loaded.", type = "message")
+    shiny::showNotification(U("data_loaded"), type = "message")
   })
 
   load_example <- function() {
@@ -244,12 +263,13 @@ app_server <- function(input, output, session) {
     rv$geno <- genotypes_from_df(s$genotypes, default_markers(), rv$clin$data$id, file = "example")
     rv$conc <- concentration_from_df(s$concentration, rv$clin$data$id, file = "example")
     rv$mr <- NULL; rv$ast <- NULL
-    shiny::showNotification("Simulated example loaded (480 patients, 6 arms).", type = "message")
+    shiny::showNotification(U("example_loaded"), type = "message")
   }
   shiny::observeEvent(input$load_example, load_example())
   # URL option: ?example=1 loads the simulated example
   shiny::observe({
     q <- shiny::parseQueryString(session$clientData$url_search)
+    if (!is.null(q$lang) && q$lang %in% .ui_langs) shiny::updateRadioButtons(session, "ui_lang", selected = q$lang)
     if (identical(q$example, "1")) load_example()
   }) |> shiny::bindEvent(session$clientData$url_search, once = TRUE)
 
@@ -264,21 +284,30 @@ app_server <- function(input, output, session) {
   })
   shiny::observeEvent(input$show_outliers, {
     shiny::showModal(shiny::modalDialog(
-      title = "Outlier summary", size = "xl", easyClose = TRUE,
+      title = U("outlier_title"), size = "xl", easyClose = TRUE, footer = shiny::modalButton(U("close")),
       DT::DTOutput("outlier_sum"), shiny::plotOutput("outlier_plot", height = "320px"),
-      shiny::h6("Patients with excluded values"), DT::DTOutput("outlier_list")))
+      shiny::h6(U("outlier_patients")), DT::DTOutput("outlier_list")))
   })
+  show_defs <- function() shiny::showModal(shiny::modalDialog(
+    title = U("definitions"), size = "l", easyClose = TRUE, footer = shiny::modalButton(U("close")), .defs_ui(lang())))
+  shiny::observeEvent(input$show_defs, show_defs())
+  shiny::observeEvent(input$show_defs2, show_defs())
+  shiny::observeEvent(input$help_conv, shiny::showModal(shiny::modalDialog(
+    title = U("mr_conv"), size = "l", easyClose = TRUE, footer = shiny::modalButton(U("close")), .conv_help_ui(lang()))))
+  shiny::observeEvent(input$help_aster, shiny::showModal(shiny::modalDialog(
+    title = U("aster_params"), size = "l", easyClose = TRUE, footer = shiny::modalButton(U("close")), .aster_help_ui(lang()))))
   output$outlier_sum <- DT::renderDT({ p <- prep(); shiny::req(p)
-    DT::datatable(outlier_summary(p$base, p$settings$limits), rownames = FALSE, options = list(dom = "t"),
-                  colnames = c("Variable", "Lower limit", "Upper limit", "Checked", "Excluded (low)", "Excluded (high)",
-                               "Observed range", "1st to 99th percentile")) })
+    os <- outlier_summary(p$base, p$settings$limits); os$variable <- U(os$variable)
+    DT::datatable(fillContainer = FALSE, os, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t"),
+                  colnames = U(c("os_variable", "os_lower", "os_upper", "os_checked", "os_excl_low", "os_excl_high", "os_range", "os_pct"))) })
   output$outlier_plot <- shiny::renderPlot({ p <- prep(); shiny::req(p); plot_outliers(p$base, p$settings$limits, p$settings$output_lang) })
   output$outlier_list <- DT::renderDT({ p <- prep(); shiny::req(p)
-    DT::datatable(outlier_list(p$base), rownames = FALSE, options = list(dom = "tp", pageLength = 10)) })
+    DT::datatable(fillContainer = FALSE, outlier_list(p$base), rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "tp", pageLength = 10),
+                  colnames = U(c("col_patient", "col_age", "col_sex", "col_weight", "col_waz", "col_hb", "col_weight_flag", "col_hb_flag"))) })
   output$markers_tab <- DT::renderDT({
     m <- markers()
     if (!is.null(rv$geno$alleles)) m <- m[m$marker %in% unique(rv$geno$alleles$marker), ]
-    DT::datatable(m, rownames = FALSE, options = list(dom = "t", pageLength = 100))
+    DT::datatable(fillContainer = FALSE, m, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t", pageLength = 100))
   })
   parse_vec <- function(x) suppressWarnings(as.numeric(trimws(strsplit(x, ",")[[1]])))
   settings <- shiny::reactive({
@@ -321,30 +350,30 @@ app_server <- function(input, output, session) {
   output$aster_params <- DT::renderDT({
     shiny::req(rv$ast$params)
     pr <- rv$ast$params
-    d <- data.frame(Group = names(pr), `Day 0 samples` = sapply(pr, `[[`, "n_day0"),
-                    `New infections added` = sapply(pr, `[[`, "n_new_infections_added"),
-                    `Mean COI (day 0)` = round(sapply(pr, `[[`, "mean_coi_day0"), 2),
-                    `Background relatedness` = round(sapply(pr, `[[`, "rbg"), 3), check.names = FALSE)
-    DT::datatable(d, rownames = FALSE, options = list(dom = "t"))
+    d <- data.frame(g = names(pr), n0 = sapply(pr, `[[`, "n_day0"),
+                    nn = sapply(pr, `[[`, "n_new_infections_added"),
+                    coi = round(sapply(pr, `[[`, "mean_coi_day0"), 2),
+                    rbg = round(sapply(pr, `[[`, "rbg"), 3))
+    DT::datatable(fillContainer = FALSE, d, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t"),
+                  colnames = U(c("col_group", "col_n_d0", "col_new_added", "col_coi", "col_rbg")))
   })
 
   res <- shiny::reactive({
     p <- prep(); shiny::req(p)
     if (!is.null(rv$mr) && identical(rv$mr_key, mr_key())) p$malrebay <- rv$mr
     if (!is.null(rv$ast) && identical(rv$ast_key, ast_key())) p$aster <- rv$ast
-    shiny::withProgress(message = "Computing efficacy", value = 0.5, finalize_tes(p))
+    shiny::withProgress(message = shiny::isolate(U("computing")), value = 0.5, finalize_tes(p))
   })
 
   shiny::observe({
     r <- res()
-    ch <- c("WHO 2/3" = "who_2of3", "WHO 3/3" = "who_3of3")
-    if ("lab_2of3" %in% names(r$methods)) ch <- c(ch, "Laboratory 2/3" = "lab_2of3")
-    if ("lab_3of3" %in% names(r$methods)) ch <- c(ch, "Laboratory 3/3" = "lab_3of3")
+    who <- if (lang() == "en") "WHO" else "OMS"
+    ch <- setNames(c("who_2of3", "who_3of3"), paste(who, c("2/3", "3/3")))
     if (!is.null(r$malrebay)) ch <- c(ch, "MalReBay" = "malrebay")
     if (!is.null(r$aster)) ch <- c(ch, "ASTER" = "aster")
     sel <- if (shiny::isolate(input$primary_method) %in% ch) shiny::isolate(input$primary_method) else ch[[1]]
     shiny::updateSelectInput(session, "primary_method", choices = ch, selected = sel)
-    km_ch <- c("Uncorrected" = "uncorrected", setNames(names(r$methods), vapply(r$methods, `[[`, "", "label")))
+    km_ch <- c(setNames("uncorrected", U("uncorrected")), setNames(names(r$methods), vapply(r$methods, `[[`, "", "label")))
     shiny::updateSelectInput(session, "km_method", choices = km_ch, selected = shiny::isolate(input$km_method))
     tabs <- setNames(names(r$tables), vapply(r$tables, `[[`, "", "title"))
     shiny::updateSelectInput(session, "tab_id", choices = tabs, selected = if (shiny::isolate(input$tab_id) %in% tabs) shiny::isolate(input$tab_id) else tabs[[1]])
@@ -358,82 +387,103 @@ app_server <- function(input, output, session) {
   })
   output$issues <- DT::renderDT({
     i <- all_issues(); shiny::req(i)
-    DT::datatable(i, rownames = FALSE, filter = "top", options = list(pageLength = 10, scrollX = TRUE)) |>
-      DT::formatStyle("level", color = DT::styleEqual(c("error", "warning", "info"), c("#8C1C1C", "#9A6700", "#555555")), fontWeight = "bold")
+    lv <- c("error", "warning", "info")
+    i$level <- U(i$level); i$row <- as.character(i$row)
+    DT::datatable(fillContainer = FALSE, i, rownames = FALSE, filter = "top", options = list(language = .dt_lang(lang()), pageLength = 10, scrollX = TRUE),
+                  colnames = U(c("col_level", "col_file", "col_row", "col_patient", "col_column", "col_message"))) |>
+      DT::formatStyle(1, color = DT::styleEqual(U(lv), c("#8C1C1C", "#9A6700", "#555555")), fontWeight = "bold")
   })
   output$data_summary <- shiny::renderUI({
     shiny::req(rv$clin)
     i <- all_issues()
     ne <- sum(i$level == "error"); nw <- sum(i$level == "warning")
     p <- prep()
-    msg <- if (ne) shiny::div(class = "text-danger fw-bold", ne, " error(s): fix the files and load them again.") else NULL
-    if (is.null(p)) return(shiny::tagList(msg, shiny::p("No analysis possible until errors are fixed.")))
+    msg <- if (ne) shiny::div(class = "text-danger fw-bold", U("n_errors", ne)) else NULL
+    if (is.null(p)) return(shiny::tagList(msg, shiny::p(U("no_analysis"))))
     np <- sum(p$pairs$status == "paired")
+    tb <- table(p$pairs$status[p$pairs$status != "paired"])
     shiny::tagList(msg,
-      shiny::p(nrow(p$clin), " patients in ", length(unique(p$who$arm)), " arms; ",
-               sum(p$who$who_class %in% c("LCF", "LPF")), " late treatment failures, ", np,
-               " with day 0 and recurrence genotypes; ", nw, " warning(s)."),
+      shiny::p(U("data_line", nrow(p$clin), length(unique(p$who$arm)), sum(p$who$who_class %in% c("LCF", "LPF")), np, nw)),
       if (nrow(p$pairs) && np < nrow(p$pairs)) shiny::p(class = "text-muted",
-        "Not paired: ", paste(names(table(p$pairs$status[p$pairs$status != "paired"])),
-                              table(p$pairs$status[p$pairs$status != "paired"]), sep = ": ", collapse = "; ")))
+        U("not_paired"), " ", paste(U(names(tb)), tb, sep = ": ", collapse = "; ")))
   })
   output$who_counts <- DT::renderDT({
     p <- prep(); shiny::req(p)
     tb <- as.data.frame.matrix(table(p$who$arm, factor(p$who$who_class,
                                                        levels = c("ACPR", "ETF", "LCF", "LPF", "LFU", "WTH", "VIO", "SPP", "Unclassified"))))
     tb <- tb[, colSums(tb) > 0, drop = FALSE]
-    DT::datatable(cbind(Arm = rownames(tb), tb), rownames = FALSE, options = list(dom = "t", pageLength = 50))
+    hdr <- .class_abbr(names(tb), lang())
+    tips <- .class_name(names(tb), lang())
+    cont <- htmltools::withTags(table(thead(tr(th(U("col_arm")), lapply(seq_along(hdr), function(k) th(title = tips[k], hdr[k]))))))
+    DT::datatable(fillContainer = FALSE, cbind(arm = rownames(tb), tb), rownames = FALSE, container = cont, options = list(language = .dt_lang(lang()), dom = "t", pageLength = 50))
+  })
+  output$class_legend <- shiny::renderUI({
+    p <- prep(); shiny::req(p)
+    cl <- intersect(.class_tab$code, unique(p$who$who_class))
+    shiny::p(class = "small text-muted mt-2",
+             paste(paste0(.class_abbr(cl, lang()), ": ", tolower(.class_name(cl, lang()))), collapse = "; "))
   })
 
   # ---- classifiers
   updates <- shiny::reactive(check_classifier_updates())
   output$avail <- shiny::renderUI({
-    ok <- function(x) if (x) shiny::span(class = "text-success", "available") else shiny::span(class = "text-danger", "not installed")
+    ok <- function(x) if (x) shiny::span(class = "text-success", U("available")) else shiny::span(class = "text-danger", U("not_installed"))
     u <- updates()
     msg <- lapply(which(u$update_available), function(i) shiny::div(class = "alert alert-warning py-1 px-2 small",
-      shiny::strong(u$package[i]), ": a newer version is available on GitHub (", u$latest_date[i], "). Update with ",
-      shiny::code(paste0('remotes::install_github("', .classifier_repos[[u$package[i]]], '")')), " and restart the app."))
+      shiny::strong(u$package[i]), ": ", U("newer_version", as.character(u$latest_date[i])), " ",
+      shiny::code(paste0('remotes::install_github("', .classifier_repos[[u$package[i]]], '")')), " ", U("and_restart")))
     shiny::tagList(shiny::p("MalReBay + CmdStan: ", ok(malrebay_available())),
                    shiny::p("ASTER (asterTES + dcifer): ", ok(aster_available())), msg)
   })
   shiny::observeEvent(input$run_mr, {
     p <- prep(); shiny::req(p)
-    if (!malrebay_available()) { shiny::showNotification("MalReBay/CmdStan not available.", type = "error"); return() }
-    shiny::withProgress(message = "Running MalReBay (this can take several minutes)...", value = 0.2, {
+    if (!malrebay_available()) { shiny::showNotification(U("not_available", "MalReBay/CmdStan"), type = "error"); return() }
+    shiny::withProgress(message = U("running_mr"), value = 0.2, {
       out <- tryCatch(run_malrebay(p$pairs, p$geno, p$who, p$markers, p$settings$group, p$settings$mcmc),
-                      error = function(e) { shiny::showNotification(paste("MalReBay failed:", conditionMessage(e)), type = "error", duration = NULL); NULL })
+                      error = function(e) { shiny::showNotification(paste(U("failed", "MalReBay"), conditionMessage(e)), type = "error", duration = NULL); NULL })
     })
-    if (!is.null(out)) { rv$mr <- out; rv$mr_key <- mr_key(); shiny::showNotification("MalReBay finished.", type = "message") }
+    if (!is.null(out)) { rv$mr <- out; rv$mr_key <- mr_key(); shiny::showNotification(U("finished", "MalReBay"), type = "message") }
   })
   shiny::observeEvent(input$run_ast, {
     p <- prep(); shiny::req(p)
-    if (!aster_available()) { shiny::showNotification("asterTES/dcifer not available.", type = "error"); return() }
-    shiny::withProgress(message = "Running ASTER...", value = 0.3, {
+    if (!aster_available()) { shiny::showNotification(U("not_available", "asterTES/dcifer"), type = "error"); return() }
+    shiny::withProgress(message = U("running_ast"), value = 0.3, {
       out <- tryCatch(run_aster(p$pairs, p$geno, p$who, p$clin, p$markers, p$settings$group, p$settings$pdet,
                                 p$settings$aster_prior, p$settings$aster_posterior, p$match,
                                 p$settings$aster_add_new, p$settings$aster_min_d0),
-                      error = function(e) { shiny::showNotification(paste("ASTER failed:", conditionMessage(e)), type = "error", duration = NULL); NULL })
+                      error = function(e) { shiny::showNotification(paste(U("failed", "ASTER"), conditionMessage(e)), type = "error", duration = NULL); NULL })
     })
-    if (!is.null(out)) { rv$ast <- out; rv$ast_key <- ast_key(); shiny::showNotification("ASTER finished.", type = "message") }
+    if (!is.null(out)) { rv$ast <- out; rv$ast_key <- ast_key(); shiny::showNotification(U("finished", "ASTER"), type = "message") }
   })
   output$run_status <- shiny::renderUI({
     shiny::req(prep())
-    st <- function(x, key, k) if (is.null(x)) "not run" else if (identical(key, k)) "done" else "outdated (settings or data changed): run again"
+    st <- function(x, key, k) if (is.null(x)) U("not_run") else if (identical(key, k)) U("done") else U("outdated")
     shiny::tagList(shiny::p(shiny::strong("MalReBay: "), st(rv$mr, rv$mr_key, mr_key())),
                    shiny::p(shiny::strong("ASTER: "), st(rv$ast, rv$ast_key, ast_key())))
   })
   output$rec_table <- DT::renderDT({
     r <- res(); t8 <- r$tables$t8; shiny::req(t8)
-    DT::datatable(t8$data, rownames = FALSE, filter = "top", options = list(pageLength = 25, scrollX = TRUE))
+    DT::datatable(fillContainer = FALSE, t8$data, rownames = FALSE, filter = "top", options = list(language = .dt_lang(lang()), pageLength = 25, scrollX = TRUE))
   })
   output$concord <- DT::renderDT({
     r <- res(); t9 <- r$tables$t9; shiny::req(t9)
-    DT::datatable(t9$data, rownames = FALSE, options = list(dom = "t", pageLength = 50))
+    DT::datatable(fillContainer = FALSE, t9$data, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t", pageLength = 50))
   })
   output$prob_plot <- shiny::renderPlot(prob_p())
   output$mr_conv <- DT::renderDT({
     r <- res(); shiny::req(r$malrebay$convergence)
-    DT::datatable(r$malrebay$convergence, rownames = FALSE, options = list(dom = "t"))
+    cv <- as.data.frame(r$malrebay$convergence)
+    nm <- c(Site = U("col_site"), Gelman_Rubin_Rhat = "Gelman-Rubin R-hat", Rank_Rhat = "Rank R-hat",
+            ESS_Bulk = "ESS (bulk)", ESS_Tail = "ESS (tail)", Effective_Sample_Size = "ESS")
+    rh <- intersect(c("Gelman_Rubin_Rhat", "Rank_Rhat"), names(cv))
+    es <- intersect(c("ESS_Bulk", "ESS_Tail", "Effective_Sample_Size"), names(cv))
+    dt <- DT::datatable(fillContainer = FALSE, cv, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t"),
+                        colnames = ifelse(names(cv) %in% names(nm), nm[names(cv)], names(cv)))
+    if (length(rh)) dt <- DT::formatStyle(dt, rh, color = DT::styleInterval(1.01, c("inherit", "#B42318")),
+                                          fontWeight = DT::styleInterval(1.01, c("normal", "bold")))
+    if (length(es)) dt <- DT::formatStyle(dt, es, color = DT::styleInterval(400, c("#B42318", "inherit")),
+                                          fontWeight = DT::styleInterval(400, c("bold", "normal")))
+    dt
   })
 
   # ---- results
@@ -472,11 +522,11 @@ app_server <- function(input, output, session) {
   stamp <- function() format(Sys.time(), "%Y%m%d_%H%M")
   output$dl_html <- shiny::downloadHandler(
     filename = function() paste0("TES_report_", stamp(), ".html"),
-    content = function(file) shiny::withProgress(message = "Rendering report", value = 0.5,
+    content = function(file) shiny::withProgress(message = U("rendering"), value = 0.5,
                                                  render_report(res(), file, "html", if (nzchar(input$rep_title)) input$rep_title else NULL)))
   output$dl_docx <- shiny::downloadHandler(
     filename = function() paste0("TES_report_", stamp(), ".docx"),
-    content = function(file) shiny::withProgress(message = "Rendering report", value = 0.5,
+    content = function(file) shiny::withProgress(message = U("rendering"), value = 0.5,
                                                  render_report(res(), file, "docx", if (nzchar(input$rep_title)) input$rep_title else NULL)))
   output$dl_xlsx <- shiny::downloadHandler(filename = function() paste0("TES_tables_", stamp(), ".xlsx"),
                                            content = function(file) export_xlsx(res(), file))

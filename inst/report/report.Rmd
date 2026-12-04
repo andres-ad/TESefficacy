@@ -27,7 +27,7 @@ T <- function(x) tr(x, L)
 meths <- if (n_methods) paste(vapply(res$methods, function(m) m$label, character(1)), collapse = "; ") else NULL
 if (pt) {
   cat("Este relatório inclui ", nrow(res$who), " participantes em ", nrow(arms), " braços do estudo (", paste(unique(arms$site), collapse = ", "),
-      "). Os desfechos foram classificados segundo os critérios da OMS a partir dos dados das visitas. As falências terapêuticas tardias a partir do dia ",
+      "). Os desfechos foram classificados segundo os critérios da OMS a partir dos dados das visitas. As falhas terapêuticas tardias a partir do dia ",
       s$early_day, " foram classificadas como recrudescência ou nova infecção com ", if (n_methods) meths else "nenhum método (sem dados de genotipagem)", ".\n\n", sep = "")
 } else {
   cat("This report includes ", nrow(res$who), " participants in ", nrow(arms), " study arms (", paste(unique(arms$site), collapse = ", "),
@@ -64,7 +64,7 @@ show("t3")
 # `r T("Outcomes")`
 
 ```{r who-def, results = "asis"}
-if (pt) cat("Falência terapêutica precoce (FTP): parasitemia no dia 2 superior à do dia 0; parasitemia no dia 3 com febre; parasitemia no dia 3 >= 25% da do dia 0; ou sinais de perigo ou malária grave nos dias 1–3 com parasitemia. Falência clínica tardia (FCT): parasitemia com febre (ou sinais de perigo) a partir do dia 4 em pacientes sem FTP. Falência parasitológica tardia (FPT): parasitemia sem febre a partir do dia 7 em pacientes sem FTP nem FCT. RPCA: ausência de parasitemia no último dia de seguimento sem falência prévia.\n\n") else
+if (pt) cat("Falha terapêutica precoce (FTP): parasitemia no dia 2 superior à do dia 0; parasitemia no dia 3 com febre; parasitemia no dia 3 >= 25% da do dia 0; ou sinais de perigo ou malária grave nos dias 1–3 com parasitemia. Falha clínica tardia (FCT): parasitemia com febre (ou sinais de perigo) a partir do dia 4 em pacientes sem FTP. Falha parasitológica tardia (FPT): parasitemia sem febre a partir do dia 7 em pacientes sem FTP nem FCT. RPCA: ausência de parasitemia no último dia de seguimento sem falha prévia.\n\n") else
 cat("Early treatment failure (ETF): parasitaemia on day 2 higher than on day 0; parasitaemia on day 3 with fever; parasitaemia on day 3 >= 25% of day 0; or danger signs or severe malaria on days 1–3 with parasitaemia. Late clinical failure (LCF): parasitaemia with fever (or danger signs) from day 4 in patients without ETF. Late parasitological failure (LPF): parasitaemia without fever from day 7 in patients without ETF or LCF. ACPR: no parasitaemia on the last day of follow-up without previous failure.\n\n")
 ```
 
