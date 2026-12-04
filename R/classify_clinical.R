@@ -99,12 +99,22 @@ classify_who <- function(clin, drugs = default_drugs()) {
         }
       }
     }
+    # Censoring (WHO 2009, appendix 9): lost to follow-up, withdrawal and protocol
+    # violation on the last scheduled visit attended (on or before the exclusion
+    # day if given); other species on the day of infection (exclusion day,
+    # otherwise the last visit with data)
+    xday <- if (!is.null(clin$exclusion_day)) suppressWarnings(as.numeric(clin$exclusion_day[i])) else NA_real_
+    sched <- v$event_day[v$scheduled & !is.na(v$event_day)]
+    if (!is.na(xday)) sched <- sched[sched <= xday]
+    if (!is.na(ed)) sched <- sched[sched <= ed]
+    last_sched <- if (length(sched)) max(sched) else 0
     time <- switch(res$who_class,
                    ETF = , LCF = , LPF = res$failure_day,
                    ACPR = ed,
-                   last_visit)
+                   SPP = if (!is.na(xday)) xday else last_visit,
+                   last_sched)
     data.frame(id = id, end_day = ed, who_class = res$who_class,
-               failure_day = res$failure_day, last_visit_day = last_visit,
+               failure_day = res$failure_day, last_visit_day = last_visit, last_scheduled_day = last_sched,
                time = time, etf_reason = res$etf_reason,
                p0 = p0, p2 = p2, p3 = p3, stringsAsFactors = FALSE)
   })

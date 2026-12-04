@@ -49,14 +49,14 @@ tes_exclusion_codes <- function() {
 .clin_patient_cols <- function() {
   data.frame(
     key = c("id", "site", "drug", "enrol_date", "age_years", "sex", "weight_kg",
-            "height_cm", "muac_cm", "exclusion_code"),
+            "height_cm", "muac_cm", "exclusion_code", "exclusion_day"),
     en  = c("id", "site", "drug", "enrolment_date", "age_years", "sex", "weight_kg",
-            "height_cm", "muac_cm", "exclusion_code"),
+            "height_cm", "muac_cm", "exclusion_code", "exclusion_day"),
     pt  = c("codigo", "local", "farmaco", "data_entrada", "idade_anos", "sexo", "peso_kg",
-            "altura_cm", "pb_cm", "codigo_exclusao"),
+            "altura_cm", "pb_cm", "codigo_exclusao", "dia_exclusao"),
     type = c("character", "character", "character", "date", "numeric", "character", "numeric",
-             "numeric", "numeric", "character"),
-    required = c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
+             "numeric", "numeric", "character", "numeric"),
+    required = c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
       "Unique patient code",
       "Study site (e.g. province)",
@@ -67,7 +67,8 @@ tes_exclusion_codes <- function() {
       "Body weight on day 0 (kg)",
       "Height or length on day 0 (cm), optional",
       "Mid-upper arm circumference on day 0 (cm), optional",
-      "Leave empty if not excluded. WTH, VIO, SPP or LFU (see Instructions)"),
+      "Leave empty if not excluded. WTH, VIO, SPP or LFU (see Instructions)",
+      "Day of withdrawal, protocol violation or other-species infection, optional. Kaplan-Meier censoring: SPP on this day; WTH and VIO on the last scheduled visit on or before this day"),
     desc_pt = c(
       "C\u00f3digo \u00fanico do paciente",
       "Local do estudo (por exemplo, prov\u00edncia)",
@@ -78,7 +79,8 @@ tes_exclusion_codes <- function() {
       "Peso no dia 0 (kg)",
       "Altura ou comprimento no dia 0 (cm), opcional",
       "Per\u00edmetro braquial no dia 0 (cm), opcional",
-      "Deixar vazio se n\u00e3o exclu\u00eddo. WTH, VIO, SPP ou LFU (ver Instru\u00e7\u00f5es)"),
+      "Deixar vazio se n\u00e3o exclu\u00eddo. WTH, VIO, SPP ou LFU (ver Instru\u00e7\u00f5es)",
+      "Dia da retirada, viola\u00e7\u00e3o do protocolo ou infe\u00e7\u00e3o por outra esp\u00e9cie, opcional. Censura Kaplan-Meier: SPP neste dia; WTH e VIO na \u00faltima visita programada at\u00e9 este dia"),
     stringsAsFactors = FALSE
   )
 }

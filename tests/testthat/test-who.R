@@ -59,3 +59,15 @@ test_that("categorical (amplicon) markers are matched exactly", {
   expect_equal(mc$call_loose, c("R", "NI"))
   expect_equal(mc$call_strict, c("R", "NI"))
 })
+
+test_that("KM censoring follows WHO 2009 appendix 9", {
+  s <- simulate_tes(20, seed = 2)$clinical
+  s$exclusion_code <- NA; s$exclusion_day <- NA
+  s$exclusion_code[1] <- "WTH"; s$exclusion_day[1] <- 16
+  s$exclusion_code[2] <- "SPP"; s$exclusion_day[2] <- 21
+  s$exclusion_code[3] <- "VIO"; s$day_u1[3] <- 17; s$parasitemia_u1[3] <- 0
+  w <- classify_who(clinical_from_df(s)$data)
+  expect_equal(w$time[1], 14)                       # last scheduled visit on or before withdrawal
+  expect_equal(w$time[2], 21)                       # day of other-species infection
+  expect_true(w$time[3] %in% c(0, 1, 2, 3, 7, 14, 21, 28))  # unscheduled day 17 not used
+})

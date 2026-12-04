@@ -34,7 +34,7 @@ app_ui <- function() {
         bslib::card(
           bslib::card_header("Upload"),
           shiny::helpText("Files in the template format, with English or Portuguese column names (detected automatically). Excel or CSV."),
-          bslib::layout_columns(
+          bslib::layout_columns(fill = FALSE, 
             col_widths = c(6, 6),
             shiny::fileInput("f_clin", "Clinical data (required)", accept = c(".xlsx", ".xls", ".csv")),
             shiny::fileInput("f_geno", "Genotypes (optional)", accept = c(".xlsx", ".xls", ".csv")),
@@ -76,12 +76,12 @@ app_ui <- function() {
           shiny::radioButtons("group", "Allele frequencies estimated", c("Per site" = "site", "Per arm" = "arm", "Pooled" = "pooled"), inline = TRUE),
           shiny::radioButtons("tol_source", "Allele tolerance (fragment sizes)",
                               c("Markers table (genotype file or defaults)" = "table", "Override below" = "override")),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("tol_msp", "msp1/msp2/glurp (bp)", 2, min = 0, step = 1),
             .num_in("tol_micro", "Microsatellites (bp)", 3, min = 0, step = 1)),
           DT::DTOutput("markers_tab"),
           shiny::h6("MalReBay (MCMC)"),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("mcmc_chains", "Chains", s$mcmc$n_chains, min = 1),
             .num_in("mcmc_iter", "Iterations", s$mcmc$iter, min = 200, step = 100),
             .num_in("mcmc_burn", "Burn-in fraction", s$mcmc$burn_in_frac, min = 0.1, max = 0.9, step = 0.05),
@@ -89,17 +89,17 @@ app_ui <- function() {
           shiny::h6("ASTER"),
           shiny::textInput("pdet_breaks", "Density breaks (/\u00b5L)", paste(s$pdet$breaks, collapse = ", ")),
           shiny::textInput("pdet_pmiss", "Probability of missing a strain in each density class", paste(s$pdet$pmiss, collapse = ", ")),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("aster_prior", "Prior P(recrudescence)", s$aster_prior, min = 0.01, max = 0.99, step = 0.05),
             shiny::radioButtons("aster_post", "Posterior", c("Empirical Bayes" = "empirical", "Fixed prior" = "user"))),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             shiny::radioButtons("aster_add_new", "Add clear new infections to allele frequencies",
                                 c("If few day 0 samples" = "auto", "Always" = "always", "Never" = "never")),
             .num_in("aster_min_d0", "Minimum day 0 samples per group", s$aster_min_d0, min = 0, step = 5))
         ),
         bslib::card(
           bslib::card_header("Plausibility limits and day 7 drug concentration"),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("hb_min", "Hb min (g/dL)", s$limits$hb_min),
             .num_in("hb_max", "Hb max (g/dL)", s$limits$hb_max),
             .num_in("waz_min", "WAZ min", s$limits$waz_min),
@@ -109,7 +109,7 @@ app_ui <- function() {
           shiny::actionLink("show_outliers", "Outlier summary (updates with the limits)"),
           shiny::selectInput("conc_drug", "Arms with concentrations (drug)", choices = default_drugs()$drug,
                              selected = s$conc_drug, multiple = TRUE),
-          bslib::layout_columns(col_widths = c(6, 6),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             shiny::textInput("conc_name", "Analyte", s$conc_name),
             shiny::textInput("conc_unit", "Unit", s$conc_unit),
             .num_in("conc_thr", "Threshold (empty = none)", s$conc_threshold, step = 0.05),
@@ -269,7 +269,9 @@ app_server <- function(input, output, session) {
       shiny::h6("Patients with excluded values"), DT::DTOutput("outlier_list")))
   })
   output$outlier_sum <- DT::renderDT({ p <- prep(); shiny::req(p)
-    DT::datatable(outlier_summary(p$base, p$settings$limits), rownames = FALSE, options = list(dom = "t")) })
+    DT::datatable(outlier_summary(p$base, p$settings$limits), rownames = FALSE, options = list(dom = "t"),
+                  colnames = c("Variable", "Lower limit", "Upper limit", "Checked", "Excluded (low)", "Excluded (high)",
+                               "Observed range", "1st to 99th percentile")) })
   output$outlier_plot <- shiny::renderPlot({ p <- prep(); shiny::req(p); plot_outliers(p$base, p$settings$limits, p$settings$output_lang) })
   output$outlier_list <- DT::renderDT({ p <- prep(); shiny::req(p)
     DT::datatable(outlier_list(p$base), rownames = FALSE, options = list(dom = "tp", pageLength = 10)) })
