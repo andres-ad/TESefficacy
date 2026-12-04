@@ -50,6 +50,7 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   }
   clin <- clin_res$data
   who <- classify_who(clin, drugs)
+  issues <- rbind(issues, exclusion_issues(who, clin_res$lang))
   base <- baseline_vars(clin, drugs, bands, settings$limits)
   issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
@@ -61,6 +62,21 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
        conc = if (!is.null(conc_res)) conc_res$data else NULL,
        drugs = drugs, bands = bands, markers = markers, settings = settings, issues = issues,
        malrebay = NULL, aster = NULL)
+}
+
+#' Data-check messages for exclusions overridden by an earlier failure, or to review
+#' @export
+exclusion_issues <- function(who, lang = "en") {
+  out <- data.frame(level = character(), file = character(), row = integer(), id = character(),
+                    column = character(), message = character(), stringsAsFactors = FALSE)
+  if (!"excl_note" %in% names(who)) return(out)
+  for (i in which(who$excl_note %in% "failure_before_exclusion"))
+    out <- .add_issue(out, "info", "clinical", NA, who$id[i], "exclusion_code",
+                      .msg("excl_failure_first", lang, who$exclusion_code[i], who$who_class[i], who$failure_day[i]))
+  for (i in which(who$excl_note %in% "review_failure_no_exclusion_day"))
+    out <- .add_issue(out, "warning", "clinical", NA, who$id[i], "exclusion_code",
+                      .msg("excl_failure_review", lang, who$exclusion_code[i]))
+  out
 }
 
 #' Per-patient recurrence classification table (all methods)

@@ -47,7 +47,7 @@
   # ---- table 4
   "Table 4. Participant outcomes by site and drug", "Tabela 4. Desfechos dos participantes por local e f\u00e1rmaco",
   "Recrudescences by day", "Recrudesc\u00eancias por dia", "New infections by day", "Novas infec\u00e7\u00f5es por dia",
-  "Indeterminate by day", "Indeterminados por dia",
+  "Indeterminate by day", "Indeterminados por dia", "Indeterminate recurrences", "Recorr\u00eancias indeterminadas",
   "Late treatment failures by day (not genotyped)", "Falhas terap\u00eauticas tardias por dia (n\u00e3o genotipadas)",
   "LTF: late treatment failure (LCF + LPF). Breakdown by LCF and LPF in Table 4b.",
   "FTT: falha terap\u00eautica tardia (FCT + FPT). Desagrega\u00e7\u00e3o por FCT e FPT na Tabela 4b.",

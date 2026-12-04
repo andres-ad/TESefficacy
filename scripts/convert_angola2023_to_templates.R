@@ -5,7 +5,8 @@
 #
 # Reproduces fix_machine_classification.R / compile_databases.R:
 # - "Outra exclusão" + withdrawal reason -> WTH; protocol-violation reasons ->
-#   VIO; other species -> SPP; no reason and incomplete follow-up -> LFU; no
+#   VIO; other species (exclusion reason, or vivax/ovale/malariae in "Outra
+#   Especie" at any visit, from that day) -> SPP; no reason and incomplete follow-up -> LFU; no
 #   reason and complete follow-up -> not excluded.
 # - Negative slides recorded only in "Outra Especie" -> parasitaemia 0.
 # - Patient codes "BD2391" -> "BD23-091".
@@ -85,6 +86,26 @@ clin$exclusion_code <- ifelse(excluded & reason %in% abandon, "WTH",
                        ifelse(excluded & reason %in% spp, "SPP",
                        ifelse(excluded & is.na(reason) & !complete, "LFU", NA))))
 table(reason[excluded], clin$exclusion_code[excluded], useNA = "ifany")
+
+# other Plasmodium species during follow-up (WHO 2009: withdrawal) -> SPP from the
+# day it was seen ("Outra Especie" = vivax, ovale, malariae, including mixed entries
+# such as "vivax negativo"). A falciparum failure before that day still stands in the app.
+other_sp <- function(x) !is.na(x) & grepl("vivax|ovale|malariae|knowlesi", x, ignore.case = TRUE)
+spp_day <- rep(NA_real_, nrow(clin))
+for (v in names(visits)) {
+  sp <- getcol(paste("Outra Especie", visits[[v]]))
+  dd <- if (v %in% names(sched)) rep(sched[[v]], nrow(clin)) else clin[[paste0("day_", v)]]
+  hit <- other_sp(sp) & !is.na(dd)
+  spp_day[hit] <- pmin(spp_day[hit], dd[hit], na.rm = TRUE)
+}
+# patients with another species, and how they were coded before
+data.frame(id = clin$id, spp_day, code_before = clin$exclusion_code)[!is.na(spp_day), ]
+set_spp <- !is.na(spp_day) & (is.na(clin$exclusion_code) | clin$exclusion_code %in% c("LFU", "SPP"))
+clin$exclusion_code[set_spp] <- "SPP"
+clin$exclusion_day <- ifelse(set_spp, spp_day, NA)
+# entries of "Outra Especie" that are neither a species nor "negativo" (check by hand)
+sp_all <- unlist(lapply(visits, function(sfx) getcol(paste("Outra Especie", sfx))))
+sort(unique(sp_all[!is.na(sp_all) & !sp_all %in% c("falciparum", "negativo")]))
 # excluded with a reason not in the lists: classified from the visit data
 unique(reason[excluded & !is.na(reason) & !reason %in% c(abandon, vio, spp)])
 

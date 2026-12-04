@@ -165,7 +165,13 @@ arm_order <- function(who, drugs = default_drugs()) {
   }))
   genotyped <- length(prep$methods) > 0
   if (genotyped) {
-    ind_block <- by_day("Indeterminate by day", "IND")
+    # indeterminate recurrences: one total per arm (all days), shown only when there are any
+    ind_block <- do.call(rbind, lapply(arms$arm, function(a) {
+      x <- wo[wo$arm == a & wo$who_class %in% c("LCF", "LPF"), ]
+      cl <- calls[x$id]; cl[is.na(cl)] <- "IND"
+      data.frame(arm = a, group = "Indeterminate recurrences", row = "Total",
+                 value = .fi(sum(cl == "IND" & x$failure_day >= prep$settings$early_day)))
+    }))
     if (all(ind_block$value %in% c("0", "\u2013"))) ind_block <- NULL
     long <- rbind(long1, by_day("Recrudescences by day", "R"), by_day("New infections by day", "NI"), ind_block)
   } else {
