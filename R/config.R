@@ -37,12 +37,14 @@ tes_exclusion_codes <- function() {
              "Non-falciparum species during follow-up", "Lost to follow-up"),
     pt   = c("Retirada do consentimento", "Viola\u00e7\u00e3o do protocolo (tratamento incompleto, outro antimal\u00e1rico, doen\u00e7a intercorrente, ...)",
              "Esp\u00e9cie n\u00e3o falciparum durante o seguimento", "Perdido no seguimento"),
+    fr   = c("Retrait du consentement", "Violation du protocole (traitement incomplet, autre antipaludique, maladie intercurrente, ...)",
+             "Esp\u00e8ce non falciparum pendant le suivi", "Perdu de vue"),
     stringsAsFactors = FALSE
   )
 }
 
 # ---------------------------------------------------------------------------
-# Column dictionaries. `key` is the internal name; `en`/`pt` are the template
+# Column dictionaries. `key` is the internal name; `en`/`pt`/`fr` are the template
 # headers. Visit-level variables are expanded for every visit in tes_visits().
 # ---------------------------------------------------------------------------
 
@@ -54,6 +56,8 @@ tes_exclusion_codes <- function() {
             "height_cm", "muac_cm", "exclusion_code", "exclusion_day"),
     pt  = c("codigo", "local", "farmaco", "data_entrada", "idade_anos", "sexo", "peso_kg",
             "altura_cm", "pb_cm", "codigo_exclusao", "dia_exclusao"),
+    fr  = c("code", "site", "medicament", "date_inclusion", "age_ans", "sexe", "poids_kg",
+            "taille_cm", "pb_cm", "code_exclusion", "jour_exclusion"),
     type = c("character", "character", "character", "date", "numeric", "character", "numeric",
              "numeric", "numeric", "character", "numeric"),
     required = c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
@@ -81,6 +85,18 @@ tes_exclusion_codes <- function() {
       "Per\u00edmetro braquial no dia 0 (cm), opcional",
       "Deixar vazio se n\u00e3o exclu\u00eddo. WTH, VIO, SPP ou LFU (ver Instru\u00e7\u00f5es)",
       "Dia da retirada, viola\u00e7\u00e3o do protocolo ou infe\u00e7\u00e3o por outra esp\u00e9cie, opcional. Censura Kaplan-Meier: SPP neste dia; WTH e VIO na \u00faltima visita programada at\u00e9 este dia"),
+    desc_fr = c(
+      "Code unique du patient",
+      "Site de l'\u00e9tude (par exemple, province)",
+      "Code du m\u00e9dicament ; doit figurer dans la table des m\u00e9dicaments (AL, ASAQ, DHAP, ASPY par d\u00e9faut)",
+      "Date d'inclusion (AAAA-MM-JJ)",
+      "\u00c2ge en ann\u00e9es (d\u00e9cimales autoris\u00e9es)",
+      "F ou M",
+      "Poids au jour 0 (kg)",
+      "Taille ou longueur au jour 0 (cm), facultatif",
+      "P\u00e9rim\u00e8tre brachial au jour 0 (cm), facultatif",
+      "Laisser vide si non exclu. WTH, VIO, SPP ou LFU (voir Instructions)",
+      "Jour du retrait, de la violation du protocole ou de l'infection par une autre esp\u00e8ce, facultatif. Censure de Kaplan-Meier : SPP \u00e0 ce jour ; WTH et VIO \u00e0 la derni\u00e8re visite programm\u00e9e jusqu'\u00e0 ce jour"),
     stringsAsFactors = FALSE
   )
 }
@@ -90,6 +106,7 @@ tes_exclusion_codes <- function() {
     var = c("day", "parasitemia", "fever", "temperature", "danger", "hb"),
     en  = c("day", "parasitemia", "fever", "temperature", "danger_signs", "hb"),
     pt  = c("dia", "parasitemia", "febre", "temperatura", "sinais_perigo", "hemoglobina"),
+    fr  = c("jour", "parasitemie", "fievre", "temperature", "signes_danger", "hemoglobine"),
     type = c("numeric", "numeric", "numeric", "numeric", "numeric", "numeric"),
     required_d0 = c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
@@ -106,6 +123,13 @@ tes_exclusion_codes <- function() {
       "Temperatura axilar (\u00b0C), opcional; usada se febre estiver vazia",
       "1 se sinais de perigo ou mal\u00e1ria grave, 0 caso contr\u00e1rio; opcional",
       "Hemoglobina (g/dL), opcional"),
+    desc_fr = c(
+      "Jour r\u00e9el de la visite par rapport au jour 0 (obligatoire pour les visites non programm\u00e9es)",
+      "Parasites asexu\u00e9s de P. falciparum par \u00b5L ; 0 si la lame est n\u00e9gative ; vide si non r\u00e9alis\u00e9. Si seule la positivit\u00e9 a \u00e9t\u00e9 enregistr\u00e9e, \u00e9crire pos / neg (les crit\u00e8res d'ETF fond\u00e9s sur la densit\u00e9 ne sont alors pas \u00e9valuables)",
+      "1 si temp\u00e9rature axillaire >= 37,5 \u00b0C (ou fi\u00e8vre selon le protocole), 0 sinon",
+      "Temp\u00e9rature axillaire (\u00b0C), facultatif ; utilis\u00e9e si fi\u00e8vre est vide",
+      "1 si signes de danger ou paludisme grave, 0 sinon ; facultatif",
+      "H\u00e9moglobine (g/dL), facultatif"),
     stringsAsFactors = FALSE
   )
 }
@@ -124,10 +148,12 @@ clinical_dictionary <- function(visits = default_visit_ids()) {
       key = paste0(vv$var, "_", v),
       en  = paste0(vv$en, "_", v),
       pt  = paste0(vv$pt, "_", v),
+      fr  = paste0(vv$fr, "_", v),
       type = vv$type,
       required = v == "d0" & vv$required_d0,
       desc_en = paste0(vv$desc_en, " [", v, "]"),
       desc_pt = paste0(vv$desc_pt, " [", v, "]"),
+      desc_fr = paste0(vv$desc_fr, " [", v, "]"),
       visit = v, var = vv$var,
       stringsAsFactors = FALSE
     )
@@ -142,6 +168,7 @@ genotype_dictionary <- function() {
     key = c("id", "day", "pcr_density", "marker", "locus", "allele"),
     en  = c("id", "day", "pcr_density", "marker", "locus", "allele"),
     pt  = c("codigo", "dia", "densidade_qpcr", "marcador", "loco", "alelo"),
+    fr  = c("code", "jour", "densite_qpcr", "marqueur", "locus", "allele"),
     type = c("character", "numeric", "numeric", "character", "character", "character"),
     required = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
@@ -158,6 +185,13 @@ genotype_dictionary <- function() {
       "Marcador ou fam\u00edlia al\u00e9lica dos marcadores de tamanho de fragmento (por exemplo K1, MAD20, RO33, FC27, IC); vazio para os outros loci",
       "Loco ou alvo de amplic\u00e3o (por exemplo msp1, msp2, POLYA, ou o nome do alvo de um painel de amplic\u00f5es)",
       "Um alelo por linha: tamanho do fragmento (pb) ou identificador/sequ\u00eancia do alelo. Deixar vazio (uma linha por amostra) se nenhum alelo foi detetado"),
+    desc_fr = c(
+      "Code du patient (le m\u00eame que dans le fichier clinique)",
+      "Jour du pr\u00e9l\u00e8vement (0 pour le jour 0)",
+      "Densit\u00e9 parasitaire par qPCR (parasites/\u00b5L), facultatif ; 0 si PCR n\u00e9gative",
+      "Marqueur ou famille all\u00e9lique des marqueurs de taille de fragment (par exemple K1, MAD20, RO33, FC27, IC) ; vide pour les autres loci",
+      "Locus ou cible d'amplicon (par exemple msp1, msp2, POLYA, ou le nom de la cible d'un panel d'amplicons)",
+      "Un all\u00e8le par ligne : taille du fragment (pb) ou identifiant/s\u00e9quence de l'all\u00e8le. Laisser vide (une ligne par \u00e9chantillon) si aucun all\u00e8le n'a \u00e9t\u00e9 d\u00e9tect\u00e9"),
     stringsAsFactors = FALSE
   )
 }
@@ -169,12 +203,15 @@ concentration_dictionary <- function() {
     key = c("id", "d7_conc", "blq"),
     en  = c("id", "d7_concentration", "below_loq"),
     pt  = c("codigo", "concentracao_d7", "abaixo_lq"),
+    fr  = c("code", "concentration_j7", "inferieur_lq"),
     type = c("character", "numeric", "logical"),
     required = c(TRUE, TRUE, FALSE),
     desc_en = c("Patient code", "Day 7 plasma concentration of the partner drug (e.g. lumefantrine, \u00b5g/mL)",
                 "TRUE if below the limit of quantification"),
     desc_pt = c("C\u00f3digo do paciente", "Concentra\u00e7\u00e3o plasm\u00e1tica do f\u00e1rmaco parceiro no dia 7 (por exemplo, lumefantrina, \u00b5g/mL)",
                 "TRUE se abaixo do limite de quantifica\u00e7\u00e3o"),
+    desc_fr = c("Code du patient", "Concentration plasmatique du m\u00e9dicament partenaire au jour 7 (par exemple, lum\u00e9fantrine, \u00b5g/mL)",
+                "TRUE si inf\u00e9rieure \u00e0 la limite de quantification"),
     stringsAsFactors = FALSE
   )
 }

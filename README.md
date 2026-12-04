@@ -12,7 +12,7 @@ R package and Shiny app for the analysis of antimalarial therapeutic efficacy st
 - **Efficacy**: per-protocol and Kaplan-Meier, uncorrected and PCR-corrected for each method, by site and drug; secondary outcome against clinical failure (ETF + LCF).
 - **Baseline**: weight-for-age z-scores (WHO standards), artemisinin dose (mg/kg/day) from weight bands, plausibility checks.
 - **Day 7 drug concentration** sub-analysis (drug, analyte, unit and threshold configurable; default lumefantrine in AL arms), including a **multivariable regression** of log concentration on site adjusted for dose (mg/kg/day), nutritional status (WAZ), age and optionally sex (crude and adjusted geometric mean ratios, global test for site).
-- **Input templates** in English and Portuguese; **outputs** as HTML/Word report, Excel tables, figures and patient-level CSV.
+- **Input templates** in English, Portuguese or French (the language of the interface); **outputs** as HTML/Word report, a **Supplementary File** (Word or PDF) documenting the settings and supporting results, Excel tables, figures and patient-level CSV.
 - **Robust to missing data**: only patient code, drug and visit parasitaemia are required. Without genotypes the analysis is uncorrected; without age/sex/weight, haemoglobin, fever, qPCR density, concentrations or dates the corresponding results are skipped or adapted, with a note in the data checks. Parasitaemia can be recorded as `pos`/`neg` when densities are not available.
 - **Study-agnostic**: any sites and drugs (drug table and dosing bands are editable), any follow-up length (visits are detected from the column names, e.g. `d63`, `u4`), capillary electrophoresis or amplicon sequencing (any marker panel, declared in the Markers sheet).
 
@@ -45,11 +45,11 @@ run_app(launch.browser = TRUE)
 
 The interface is available in English, Portuguese and French (selector at the top right, or `?lang=pt` / `?lang=fr` in the URL); tables, figures and the report in English or Portuguese.
 
-1. **Data**: download a template (English or Portuguese), fill it in and upload it. Errors and warnings are listed with file, row, patient and column. The summary counts WHO outcomes per arm; *Definitions* opens the WHO definitions. *Load simulated example* loads a fictitious study to explore the app (also `?example=1` in the URL).
+1. **Data**: download a template (in the interface language: English, Portuguese or French), fill it in and upload it. Files with column names in any of the three languages are recognised. Errors and warnings are listed with file, row, patient and column. The summary counts WHO outcomes per arm; *Definitions* opens the WHO definitions. *Load simulated example* loads a fictitious study to explore the app (also `?example=1` in the URL).
 2. **Settings**: output language (English or Portuguese), early-failure day, handling of indeterminate recurrences, allele tolerance, allele frequencies per site, per arm or pooled, MCMC and ASTER parameters, plausibility limits (with an outlier summary to help choose them), drug concentration analysis.
 3. **Recurrences**: run MalReBay and ASTER; per-patient classification by every method, concordance, posterior probabilities, MCMC convergence, ASTER parameters. A warning appears when MalReBay or asterTES have newer versions on GitHub.
-4. **Results**: tables (each downloadable as Excel or Word), efficacy by method (forest plot), Kaplan-Meier curves with number at risk, drug concentration and failure models (figures downloadable as PDF or PNG).
-5. **Download**: report (HTML, Word), all tables (formatted Excel, Word), all figures (PDF and PNG), patient-level results.
+4. **Results**: tables (each downloadable as Excel, Word, PDF or PNG; PNG/PDF images are drawn at the text width of a portrait page, 6.5 in, or a landscape page, 9 in, so that pasting them into Word or Google Docs keeps the font at about 9-10 pt), efficacy by method (forest plot), Kaplan-Meier curves with number at risk, drug concentration and failure models (figures downloadable as PDF or PNG).
+5. **Download**: report (HTML, Word), all tables (formatted Excel, Word), all figures (PDF and PNG), patient-level results, and the **Supplementary File** (Word or PDF): methods and settings of the analysis in prose and tables (with software versions), data checks, per-patient recurrence classification, concordance, MalReBay convergence, ASTER parameters, efficacy by classification method, forest plots, Kaplan-Meier curves and the day 7 concentration analysis, numbered as Tables S1, S2, ... and Figures S1, S2, ... (sections can be chosen; `supplementary_file()` outside the app).
 
 The same analysis can be run without the app: see [`scripts/run_analysis.R`](scripts/run_analysis.R) (to be run line by line).
 
@@ -71,7 +71,7 @@ The same analysis can be run without the app: see [`scripts/run_analysis.R`](scr
 
 ## Input files
 
-All files use the templates (`write_template()` or the app's Data tab); headers may be in English or Portuguese.
+All files use the templates (`write_template()` or the app's Data tab); headers may be in English, Portuguese or French.
 
 | File | Content |
 |---|---|
@@ -82,6 +82,8 @@ All files use the templates (`write_template()` or the app's Data tab); headers 
 | Drugs | Follow-up days and doses per day per drug; weight bands (mg of the artemisinin component per dose). Defaults: AL, ASAQ, DHAP, ASPY |
 
 Data in other formats must be converted to the templates first. [`scripts/convert_angola2023_to_templates.R`](scripts/convert_angola2023_to_templates.R) is an example for the Angola TES 2023-2024 database.
+
+The PDF Supplementary File and table PDFs are drawn with `svglite` and converted with `rsvg` and `qpdf` (fonts embedded); without these packages the base `pdf()` device is used. Install them with `install.packages(c("svglite", "rsvg", "qpdf"))` (on Linux servers `rsvg` needs `librsvg2-dev`).
 
 ## Development
 

@@ -80,12 +80,12 @@ render_report <- function(res, path, format = c("html", "docx"), title = NULL) {
   invisible(path)
 }
 
-#' All figures of a results object
-#' @return named list of list(plot, width, height) (inches)
-#' @export
 # KM figure height: about 3.8 inches per row of drug panels (two panels per row)
 .km_height <- function(res) 1.4 + 3.8 * ceiling(length(unique(res$who$drug)) / 2)
 
+#' All figures of a results object
+#' @return named list of list(plot, width, height) (inches)
+#' @export
 all_figures <- function(res) {
   f <- list()
   add <- function(name, p, w = 8, h = 5) if (!is.null(p)) f[[name]] <<- list(plot = p, width = w, height = h)
@@ -185,27 +185,18 @@ export_figures <- function(res, path, formats = c("pdf", "png")) {
   invisible(wb)
 }
 
-#' Export one table: Excel (formatted, ready to paste into documents) or Word
+#' Export one table: Excel (formatted, ready to paste into documents), Word, PNG or PDF
+#' @param width width of PNG/PDF images in inches (6.5 = text width of a portrait
+#'   Letter/A4 page with default margins; 9 = landscape)
 #' @export
-export_table <- function(tab, path, arms = NULL) {
+export_table <- function(tab, path, arms = NULL, width = 6.5) {
   ext <- tolower(tools::file_ext(path))
   if (ext %in% c("png", "pdf")) {
-    # images: the title goes into the table (captions are not drawn), footnotes wrap at the table width
-    ft <- tes_flextable(tab, arms, width = 10)
-    ft <- flextable::add_header_lines(ft, tab$title)
-    ft <- flextable::bg(ft, i = 1, bg = "white", part = "header")
-    ft <- flextable::color(ft, i = 1, color = "black", part = "header")
-    ft <- flextable::align(ft, i = 1, align = "left", part = "header")
-    ft <- flextable::fontsize(ft, i = 1, size = 10, part = "header")
-    ft <- flextable::border_remove(ft)
-    ft <- flextable::hline(ft, i = 1, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "header")
-    ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "body")
-    if (ext == "png") return(invisible(flextable::save_as_image(ft, path, res = 300)))
-    gr <- flextable::gen_grob(ft, fit = "fixed", just = "center"); dims <- dim(gr)
-    grDevices::cairo_pdf(path, width = dims$width + 0.3, height = dims$height + 0.3)
-    on.exit(grDevices::dev.off())
-    plot(gr)
-    return(invisible(path))
+    # images are drawn at the text width of the page, so that pasting them into a
+    # document does not shrink the font; the title goes into the table
+    if (ext == "pdf") tab <- .pdf_safe_tab(tab)
+    ft <- table_flextable_fixed(tab, arms, width = width)
+    return(.save_table_image(ft, path, width))
   }
   if (ext == "docx") {
     ft <- tes_flextable(tab, arms, width = 9)

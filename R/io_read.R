@@ -2,75 +2,112 @@
 
 .msgs <- list(
   missing_col   = c(en = "Required column missing: %s",
-                    pt = "Coluna obrigat\u00f3ria em falta: %s"),
+                    pt = "Coluna obrigat\u00f3ria em falta: %s",
+                    fr = "Colonne obligatoire manquante : %s"),
   dup_id        = c(en = "Duplicated patient code: %s",
-                    pt = "C\u00f3digo de paciente duplicado: %s"),
+                    pt = "C\u00f3digo de paciente duplicado: %s",
+                    fr = "Code patient en double : %s"),
   unknown_drug  = c(en = "Drug '%s' is not in the drug table",
-                    pt = "O f\u00e1rmaco '%s' n\u00e3o existe na tabela de f\u00e1rmacos"),
+                    pt = "O f\u00e1rmaco '%s' n\u00e3o existe na tabela de f\u00e1rmacos",
+                    fr = "Le m\u00e9dicament '%s' ne figure pas dans la table des m\u00e9dicaments"),
   bad_sex       = c(en = "Sex '%s' is not F or M; set to missing",
-                    pt = "Sexo '%s' n\u00e3o \u00e9 F nem M; considerado em falta"),
+                    pt = "Sexo '%s' n\u00e3o \u00e9 F nem M; considerado em falta",
+                    fr = "Le sexe '%s' n'est ni F ni M ; consid\u00e9r\u00e9 comme manquant"),
   bad_binary    = c(en = "Value '%s' should be 0 or 1; set to missing",
-                    pt = "O valor '%s' deve ser 0 ou 1; considerado em falta"),
+                    pt = "O valor '%s' deve ser 0 ou 1; considerado em falta",
+                    fr = "La valeur '%s' doit \u00eatre 0 ou 1 ; consid\u00e9r\u00e9e comme manquante"),
   bad_number    = c(en = "Value '%s' is not a number; set to missing",
-                    pt = "O valor '%s' n\u00e3o \u00e9 um n\u00famero; considerado em falta"),
+                    pt = "O valor '%s' n\u00e3o \u00e9 um n\u00famero; considerado em falta",
+                    fr = "La valeur '%s' n'est pas un nombre ; consid\u00e9r\u00e9e comme manquante"),
   negative      = c(en = "Negative value %s; set to missing",
-                    pt = "Valor negativo %s; considerado em falta"),
+                    pt = "Valor negativo %s; considerado em falta",
+                    fr = "Valeur n\u00e9gative %s ; consid\u00e9r\u00e9e comme manquante"),
   bad_excl      = c(en = "Exclusion code '%s' not recognised (use WTH, VIO, SPP, LFU or leave empty)",
-                    pt = "C\u00f3digo de exclus\u00e3o '%s' n\u00e3o reconhecido (use WTH, VIO, SPP, LFU ou deixe vazio)"),
+                    pt = "C\u00f3digo de exclus\u00e3o '%s' n\u00e3o reconhecido (use WTH, VIO, SPP, LFU ou deixe vazio)",
+                    fr = "Code d'exclusion '%s' non reconnu (utiliser WTH, VIO, SPP, LFU ou laisser vide)"),
   unsched_noday = c(en = "Unscheduled visit %s has results but no day; the visit is ignored",
-                    pt = "A visita n\u00e3o programada %s tem resultados mas n\u00e3o tem dia; a visita \u00e9 ignorada"),
+                    pt = "A visita n\u00e3o programada %s tem resultados mas n\u00e3o tem dia; a visita \u00e9 ignorada",
+                    fr = "La visite non programm\u00e9e %s a des r\u00e9sultats mais pas de jour ; la visite est ignor\u00e9e"),
   day_order     = c(en = "Visit days are not increasing (%s)",
-                    pt = "Os dias das visitas n\u00e3o s\u00e3o crescentes (%s)"),
+                    pt = "Os dias das visitas n\u00e3o s\u00e3o crescentes (%s)",
+                    fr = "Les jours des visites ne sont pas croissants (%s)"),
   no_end_visit  = c(en = "Drug %s has %s days of follow-up but there is no visit column %s; add the columns for that visit",
-                    pt = "O f\u00e1rmaco %s tem %s dias de seguimento mas n\u00e3o existe a coluna da visita %s; acrescente as colunas dessa visita"),
+                    pt = "O f\u00e1rmaco %s tem %s dias de seguimento mas n\u00e3o existe a coluna da visita %s; acrescente as colunas dessa visita",
+                    fr = "Le m\u00e9dicament %s a %s jours de suivi mais il n'y a pas de colonne pour la visite %s ; ajoutez les colonnes de cette visite"),
   positivity_only = c(en = "Some parasitaemias are recorded as positive without density: density-based ETF criteria (day 2 > day 0, day 3 >= 25%% of day 0) cannot be evaluated for them",
-                      pt = "Algumas parasitemias est\u00e3o registadas como positivas sem densidade: os crit\u00e9rios de ETF baseados na densidade (dia 2 > dia 0, dia 3 >= 25%% do dia 0) n\u00e3o podem ser avaliados"),
+                      pt = "Algumas parasitemias est\u00e3o registadas como positivas sem densidade: os crit\u00e9rios de ETF baseados na densidade (dia 2 > dia 0, dia 3 >= 25%% do dia 0) n\u00e3o podem ser avaliados",
+                      fr = "Certaines parasit\u00e9mies sont enregistr\u00e9es comme positives sans densit\u00e9 : les crit\u00e8res d'ETF fond\u00e9s sur la densit\u00e9 (jour 2 > jour 0, jour 3 >= 25%% du jour 0) ne peuvent pas \u00eatre \u00e9valu\u00e9s pour elles"),
   no_fever      = c(en = "No fever or temperature data: late failures cannot be classified as LCF (all are LPF) and the secondary outcome is not informative",
-                    pt = "Sem dados de febre ou temperatura: as fal\u00eancias tardias n\u00e3o podem ser classificadas como LCF (todas s\u00e3o LPF) e o desfecho secund\u00e1rio n\u00e3o \u00e9 informativo"),
+                    pt = "Sem dados de febre ou temperatura: as fal\u00eancias tardias n\u00e3o podem ser classificadas como LCF (todas s\u00e3o LPF) e o desfecho secund\u00e1rio n\u00e3o \u00e9 informativo",
+                    fr = "Pas de donn\u00e9es de fi\u00e8vre ni de temp\u00e9rature : les \u00e9checs tardifs ne peuvent pas \u00eatre class\u00e9s comme LCF (tous sont LPF) et le crit\u00e8re secondaire n'est pas informatif"),
   no_optional   = c(en = "Column %s is empty or missing: the corresponding baseline results are not computed",
-                    pt = "A coluna %s est\u00e1 vazia ou em falta: os resultados basais correspondentes n\u00e3o s\u00e3o calculados"),
+                    pt = "A coluna %s est\u00e1 vazia ou em falta: os resultados basais correspondentes n\u00e3o s\u00e3o calculados",
+                    fr = "La colonne %s est vide ou manquante : les r\u00e9sultats initiaux correspondants ne sont pas calcul\u00e9s"),
   outlier_waz   = c(en = "Implausible weight %s kg (weight-for-age z-score %s at %s years; limits %s to %s): excluded from baseline tables, z-score and dose",
-                    pt = "Peso implaus\u00edvel %s kg (z-score peso-para-idade %s aos %s anos; limites %s a %s): exclu\u00eddo das tabelas basais, do z-score e da dose"),
+                    pt = "Peso implaus\u00edvel %s kg (z-score peso-para-idade %s aos %s anos; limites %s a %s): exclu\u00eddo das tabelas basais, do z-score e da dose",
+                    fr = "Poids invraisemblable %s kg (z-score poids-pour-\u00e2ge %s \u00e0 %s ans ; limites %s \u00e0 %s) : exclu des tableaux initiaux, du z-score et de la dose"),
   outlier_weight = c(en = "Implausible weight %s kg at %s years (outside %s-%s kg): excluded from baseline tables and dose",
-                     pt = "Peso implaus\u00edvel %s kg aos %s anos (fora de %s-%s kg): exclu\u00eddo das tabelas basais e da dose"),
+                     pt = "Peso implaus\u00edvel %s kg aos %s anos (fora de %s-%s kg): exclu\u00eddo das tabelas basais e da dose",
+                     fr = "Poids invraisemblable %s kg \u00e0 %s ans (hors de %s-%s kg) : exclu des tableaux initiaux et de la dose"),
   outlier_hb    = c(en = "Implausible haemoglobin %s g/dL (outside %s-%s): excluded from baseline tables",
-                    pt = "Hemoglobina implaus\u00edvel %s g/dL (fora de %s-%s): exclu\u00edda das tabelas basais"),
+                    pt = "Hemoglobina implaus\u00edvel %s g/dL (fora de %s-%s): exclu\u00edda das tabelas basais",
+                    fr = "H\u00e9moglobine invraisemblable %s g/dL (hors de %s-%s) : exclue des tableaux initiaux"),
   no_d0_para    = c(en = "No day 0 parasitaemia",
-                    pt = "Sem parasitemia no dia 0"),
-  unknown_lang  = c(en = "Could not recognise the column names (neither the English nor the Portuguese template)",
-                    pt = "N\u00e3o foi poss\u00edvel reconhecer os nomes das colunas (nem do modelo em ingl\u00eas nem em portugu\u00eas)"),
+                    pt = "Sem parasitemia no dia 0",
+                    fr = "Pas de parasit\u00e9mie au jour 0"),
+  unknown_lang  = c(en = "Could not recognise the column names (neither the English, the Portuguese nor the French template)",
+                    pt = "N\u00e3o foi poss\u00edvel reconhecer os nomes das colunas (nem do modelo em ingl\u00eas, nem em portugu\u00eas, nem em franc\u00eas)",
+                    fr = "Impossible de reconna\u00eetre les noms de colonnes (ni le mod\u00e8le anglais, ni le portugais, ni le fran\u00e7ais)"),
   geno_unknown_id = c(en = "Genotyped patient %s is not in the clinical file",
-                      pt = "O paciente genotipado %s n\u00e3o existe no ficheiro cl\u00ednico"),
+                      pt = "O paciente genotipado %s n\u00e3o existe no ficheiro cl\u00ednico",
+                      fr = "Le patient g\u00e9notyp\u00e9 %s ne figure pas dans le fichier clinique"),
   geno_dup      = c(en = "Duplicated sample (patient %s, day %s); the first one is used",
-                    pt = "Amostra duplicada (paciente %s, dia %s); usa-se a primeira"),
+                    pt = "Amostra duplicada (paciente %s, dia %s); usa-se a primeira",
+                    fr = "\u00c9chantillon en double (patient %s, jour %s) ; le premier est utilis\u00e9"),
   geno_no_d0    = c(en = "Patient %s has a recurrence sample but no day 0 sample",
-                    pt = "O paciente %s tem amostra da recorr\u00eancia mas n\u00e3o do dia 0"),
+                    pt = "O paciente %s tem amostra da recorr\u00eancia mas n\u00e3o do dia 0",
+                    fr = "Le patient %s a un \u00e9chantillon de r\u00e9currence mais pas d'\u00e9chantillon du jour 0"),
   geno_bad_allele = c(en = "Allele '%s' in column %s is not a number (fragment-size marker); ignored. Declare the marker as 'exact' in the Markers sheet if alleles are categorical",
-                      pt = "O alelo '%s' na coluna %s n\u00e3o \u00e9 um n\u00famero (marcador de tamanho de fragmento); ignorado. Declare o marcador como 'exact' na folha Marcadores se os alelos forem categ\u00f3ricos"),
+                      pt = "O alelo '%s' na coluna %s n\u00e3o \u00e9 um n\u00famero (marcador de tamanho de fragmento); ignorado. Declare o marcador como 'exact' na folha Marcadores se os alelos forem categ\u00f3ricos",
+                      fr = "L'all\u00e8le '%s' de la colonne %s n'est pas un nombre (marqueur de taille de fragment) ; ignor\u00e9. D\u00e9clarez le marqueur comme 'exact' dans la feuille Marqueurs si les all\u00e8les sont cat\u00e9goriels"),
   geno_exact_marker = c(en = "Marker %s has non-numeric alleles: treated as a categorical marker (exact matching, e.g. amplicon sequencing)",
-                        pt = "O marcador %s tem alelos n\u00e3o num\u00e9ricos: tratado como marcador categ\u00f3rico (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)"),
+                        pt = "O marcador %s tem alelos n\u00e3o num\u00e9ricos: tratado como marcador categ\u00f3rico (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)",
+                        fr = "Le marqueur %s a des all\u00e8les non num\u00e9riques : trait\u00e9 comme marqueur cat\u00e9goriel (correspondance exacte, par exemple s\u00e9quen\u00e7age d'amplicons)"),
   geno_exact_markers = c(en = "%d loci have non-numeric alleles and are treated as categorical (exact matching, e.g. amplicon sequencing)",
-                         pt = "%d loci t\u00eam alelos n\u00e3o num\u00e9ricos e s\u00e3o tratados como categ\u00f3ricos (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)"),
+                         pt = "%d loci t\u00eam alelos n\u00e3o num\u00e9ricos e s\u00e3o tratados como categ\u00f3ricos (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)",
+                         fr = "%d loci ont des all\u00e8les non num\u00e9riques et sont trait\u00e9s comme cat\u00e9goriels (correspondance exacte, par exemple s\u00e9quen\u00e7age d'amplicons)"),
   geno_unknown_numeric = c(en = "Loci with numeric alleles not in the marker table (ignored; add them to the Markers sheet with a tolerance): %s",
-                           pt = "Loci com alelos num\u00e9ricos que n\u00e3o est\u00e3o na tabela de marcadores (ignorados; adicione-os \u00e0 folha Marcadores com uma toler\u00e2ncia): %s"),
+                           pt = "Loci com alelos num\u00e9ricos que n\u00e3o est\u00e3o na tabela de marcadores (ignorados; adicione-os \u00e0 folha Marcadores com uma toler\u00e2ncia): %s",
+                           fr = "Loci \u00e0 all\u00e8les num\u00e9riques absents de la table des marqueurs (ignor\u00e9s ; ajoutez-les \u00e0 la feuille Marqueurs avec une tol\u00e9rance) : %s"),
   amp_no_sheet = c(en = "Amplicon sequencing allele file: a sample sheet (sample_name, id, day) is needed to link samples to patients and days",
-                   pt = "Ficheiro de alelos de sequencia\u00e7\u00e3o de amplic\u00f5es: \u00e9 necess\u00e1ria uma folha de amostras (sample_name, id, day) para ligar as amostras aos pacientes e dias"),
+                   pt = "Ficheiro de alelos de sequencia\u00e7\u00e3o de amplic\u00f5es: \u00e9 necess\u00e1ria uma folha de amostras (sample_name, id, day) para ligar as amostras aos pacientes e dias",
+                   fr = "Fichier d'all\u00e8les de s\u00e9quen\u00e7age d'amplicons : une feuille d'\u00e9chantillons (sample_name, id, day) est n\u00e9cessaire pour relier les \u00e9chantillons aux patients et aux jours"),
   amp_bad_col = c(en = "Allele column '%s' is not in the allele file; available: %s",
-                  pt = "A coluna de alelos '%s' n\u00e3o existe no ficheiro de alelos; dispon\u00edveis: %s"),
+                  pt = "A coluna de alelos '%s' n\u00e3o existe no ficheiro de alelos; dispon\u00edveis: %s",
+                  fr = "La colonne d'all\u00e8les '%s' ne figure pas dans le fichier d'all\u00e8les ; disponibles : %s"),
   amp_unmapped = c(en = "%d samples in the allele file are not in the sample sheet (ignored, e.g. controls): %s",
-                   pt = "%d amostras do ficheiro de alelos n\u00e3o est\u00e3o na folha de amostras (ignoradas, por exemplo controlos): %s"),
+                   pt = "%d amostras do ficheiro de alelos n\u00e3o est\u00e3o na folha de amostras (ignoradas, por exemplo controlos): %s",
+                   fr = "%d \u00e9chantillons du fichier d'all\u00e8les ne figurent pas dans la feuille d'\u00e9chantillons (ignor\u00e9s, par exemple des contr\u00f4les) : %s"),
   amp_no_alleles = c(en = "Sample %s (patient %s, day %s) is in the sample sheet but has no alleles in the allele file",
-                     pt = "A amostra %s (paciente %s, dia %s) est\u00e1 na folha de amostras mas n\u00e3o tem alelos no ficheiro de alelos"),
+                     pt = "A amostra %s (paciente %s, dia %s) est\u00e1 na folha de amostras mas n\u00e3o tem alelos no ficheiro de alelos",
+                     fr = "L'\u00e9chantillon %s (patient %s, jour %s) figure dans la feuille d'\u00e9chantillons mais n'a pas d'all\u00e8les dans le fichier d'all\u00e8les"),
   amp_replicates = c(en = "Patient %s, day %s has several samples (%s): their alleles are combined",
-                     pt = "O paciente %s, dia %s tem v\u00e1rias amostras (%s): os seus alelos s\u00e3o combinados"),
+                     pt = "O paciente %s, dia %s tem v\u00e1rias amostras (%s): os seus alelos s\u00e3o combinados",
+                     fr = "Le patient %s, jour %s a plusieurs \u00e9chantillons (%s) : leurs all\u00e8les sont combin\u00e9s"),
   geno_unknown_marker = c(en = "Columns not recognised as markers (ignored): %s",
-                          pt = "Colunas n\u00e3o reconhecidas como marcadores (ignoradas): %s"),
+                          pt = "Colunas n\u00e3o reconhecidas como marcadores (ignoradas): %s",
+                          fr = "Colonnes non reconnues comme marqueurs (ignor\u00e9es) : %s"),
   conc_unknown_id = c(en = "Patient %s in the concentration file is not in the clinical file",
-                      pt = "O paciente %s do ficheiro de concentra\u00e7\u00f5es n\u00e3o existe no ficheiro cl\u00ednico")
+                      pt = "O paciente %s do ficheiro de concentra\u00e7\u00f5es n\u00e3o existe no ficheiro cl\u00ednico",
+                      fr = "Le patient %s du fichier de concentrations ne figure pas dans le fichier clinique")
 )
 
+.tpl_langs <- c("en", "pt", "fr")
+.data_sheets <- c("Data", "Dados", "Donn\u00e9es", "Donnees")
+
 .msg <- function(key, lang = "en", ...) {
-  tmpl <- .msgs[[key]][[if (lang %in% c("en", "pt")) lang else "en"]]
+  m <- .msgs[[key]]
+  tmpl <- if (!is.na(lang) && lang %in% names(m)) m[[lang]] else m[["en"]]
   sprintf(tmpl, ...)
 }
 
@@ -97,7 +134,7 @@
   } else {
     sheets <- readxl::excel_sheets(path)
     if (is.null(sheet)) {
-      sheet <- if (any(sheets %in% c("Data", "Dados"))) sheets[sheets %in% c("Data", "Dados")][1] else sheets[1]
+      sheet <- if (any(sheets %in% .data_sheets)) sheets[sheets %in% .data_sheets][1] else sheets[1]
     }
     df <- as.data.frame(readxl::read_excel(path, sheet = sheet, col_types = "text",
                                            na = c("", "NA")))
@@ -110,10 +147,10 @@
 # Detect template language from headers and rename to internal keys.
 .standardise_names <- function(df, dict) {
   h <- tolower(names(df))
-  n_en <- sum(h %in% tolower(dict$en)); n_pt <- sum(h %in% tolower(dict$pt))
-  n_key <- sum(h %in% tolower(dict$key))
-  lang <- c("en", "pt", "key")[which.max(c(n_en, n_pt, n_key))]
-  if (max(n_en, n_pt, n_key) == 0) return(list(df = df, lang = NA_character_))
+  langs <- intersect(.tpl_langs, names(dict))
+  n <- c(vapply(langs, function(l) sum(h %in% tolower(dict[[l]])), numeric(1)), key = sum(h %in% tolower(dict$key)))
+  lang <- names(n)[which.max(n)]
+  if (max(n) == 0) return(list(df = df, lang = NA_character_))
   ref <- if (lang == "key") dict$key else dict[[lang]]
   idx <- match(h, tolower(ref))
   names(df)[!is.na(idx)] <- dict$key[idx[!is.na(idx)]]
@@ -155,7 +192,7 @@ read_clinical <- function(path, drugs = default_drugs(), lang = NULL) {
 clinical_from_df <- function(raw, drugs = default_drugs(), lang = NULL, file = "clinical") {
   # visits present in the file (any language): <variable>_d<day> or <variable>_u<n>
   vv <- .clin_visit_vars()
-  pref <- unique(tolower(c(vv$var, vv$en, vv$pt)))
+  pref <- unique(tolower(c(vv$var, unlist(vv[.tpl_langs]))))
   h <- tolower(names(raw))
   m <- regmatches(h, regexec(paste0("^(", paste(pref, collapse = "|"), ")_([du][0-9]+)$"), h))
   ids <- vapply(m, function(z) if (length(z) == 3) z[3] else NA_character_, character(1))
@@ -323,14 +360,14 @@ read_genotypes <- function(path, markers = default_markers(), clinical_ids = NUL
 read_markers_sheet <- function(path) {
   if (!tolower(tools::file_ext(path)) %in% c("xlsx", "xls")) return(NULL)
   sh <- readxl::excel_sheets(path)
-  sh <- sh[tolower(sh) %in% c("markers", "marcadores")]
+  sh <- sh[tolower(sh) %in% c("markers", "marcadores", "marqueurs")]
   if (!length(sh)) return(NULL)
   m <- as.data.frame(readxl::read_excel(path, sheet = sh[1], col_types = "text"))
   names(m) <- tolower(trimws(names(m)))
-  names(m)[names(m) %in% c("marcador")] <- "marker"
+  names(m)[names(m) %in% c("marcador", "marqueur")] <- "marker"
   names(m)[names(m) %in% c("loco")] <- "locus"
-  names(m)[names(m) %in% c("metodo", "metodo_binning")] <- "binning_method"
-  names(m)[names(m) %in% c("tolerancia_pb", "tolerance")] <- "tolerance_bp"
+  names(m)[names(m) %in% c("metodo", "metodo_binning", "methode")] <- "binning_method"
+  names(m)[names(m) %in% c("tolerancia_pb", "tolerance", "tolerance_pb")] <- "tolerance_bp"
   if (!"marker" %in% names(m)) return(NULL)
   m$marker <- trimws(m$marker)
   if (!"locus" %in% names(m)) m$locus <- m$marker
@@ -357,7 +394,7 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
   dict <- genotype_dictionary()
   # laboratory 2/3 and 3/3 calls of older templates are ignored
   raw <- raw[, !grepl("^lab[_ ]?[23]\\s*(of|de|_)\\s*3$", trimws(tolower(names(raw)))), drop = FALSE]
-  names(raw)[tolower(names(raw)) %in% c("target_name", "target", "alvo")] <- "locus"
+  names(raw)[tolower(names(raw)) %in% c("target_name", "target", "alvo", "cible")] <- "locus"
   st <- .standardise_names(raw, dict)
   df <- st$df
   mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
@@ -475,12 +512,15 @@ ampseq_sample_dictionary <- function() {
     key = c("sample_name", "id", "day", "pcr_density"),
     en  = c("sample_name", "id", "day", "pcr_density"),
     pt  = c("nome_amostra", "codigo", "dia", "densidade_qpcr"),
+    fr  = c("nom_echantillon", "code", "jour", "densite_qpcr"),
     type = c("character", "character", "numeric", "numeric"),
     required = c(TRUE, TRUE, TRUE, FALSE),
     desc_en = c("Sample name exactly as in the allele file (sample_name column)", "Patient code (same as clinical file)",
                 "Day the sample was collected (0 for day 0)", "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative"),
     desc_pt = c("Nome da amostra exatamente como no ficheiro de alelos (coluna sample_name)", "C\u00f3digo do paciente (o mesmo do ficheiro cl\u00ednico)",
                 "Dia da colheita da amostra (0 para o dia 0)", "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo"),
+    desc_fr = c("Nom de l'\u00e9chantillon exactement comme dans le fichier d'all\u00e8les (colonne sample_name)", "Code du patient (le m\u00eame que dans le fichier clinique)",
+                "Jour du pr\u00e9l\u00e8vement (0 pour le jour 0)", "Densit\u00e9 parasitaire par qPCR (parasites/\u00b5L), facultatif ; 0 si PCR n\u00e9gative"),
     stringsAsFactors = FALSE)
 }
 
@@ -590,8 +630,8 @@ concentration_from_df <- function(raw, clinical_ids = NULL, lang = NULL, file = 
 #' @export
 read_drugs <- function(path) {
   sheets <- readxl::excel_sheets(path)
-  d <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% c("Data", "Dados")][1]))
-  b <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% c("Dosing_bands", "Faixas_dose")][1]))
+  d <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% .data_sheets][1]))
+  b <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% c("Dosing_bands", "Faixas_dose", "Tranches_dose")][1]))
   d$follow_up_days <- as.numeric(d$follow_up_days)
   d$doses_per_day <- as.numeric(d$doses_per_day)
   b$min_kg <- as.numeric(b$min_kg); b$max_kg <- as.numeric(b$max_kg)

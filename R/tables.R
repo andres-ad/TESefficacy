@@ -347,12 +347,170 @@ tes_flextable <- function(tab, arms = NULL, width = NULL) {
   ft <- flextable::color(ft, color = "white", part = "header")
   ft <- flextable::bold(ft, part = "header")
   ft <- flextable::fontsize(ft, size = 9, part = "all")
-  ft <- flextable::font(ft, fontname = "Arial", part = "all")
   ft <- flextable::set_caption(ft, tab$title)
   if (length(tab$footnote)) ft <- flextable::add_footer_lines(ft, tab$footnote)
+  ft <- flextable::font(ft, fontname = "Arial", part = "all")
   ft <- flextable::fontsize(ft, size = 8, part = "footer")
   ft <- flextable::padding(ft, padding.top = 2, padding.bottom = 2, padding.left = 3, padding.right = 3, part = "all")
   ft <- flextable::autofit(ft)
   if (!is.null(width)) ft <- flextable::fit_to_width(ft, max_width = width)
   ft
+}
+
+#' Flextable of a report table laid out at an exact width (for images)
+#'
+#' Columns are stretched or narrowed (text wraps within cells) so that the table
+#' is exactly `width` inches wide; the font is reduced only when the columns
+#' would otherwise become too narrow. Images pasted into a document are scaled
+#' to the text width, so a table drawn at the text width keeps its font size
+#' (6.5 in: Letter or A4 portrait with default margins, e.g. Google Docs or Word).
+#' @param width table width in inches
+#' @param size body and header font size (points); footnotes are 1.5 points smaller
+#' @param title add the title as the first header line (captions are not drawn in images)
+#' @param layout font size and column widths to reuse (attribute "tes_layout" of
+#'   a previous result), e.g. for the pieces of a table split across pages
+#' @export
+table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, title = TRUE, layout = NULL) {
+  ft <- NULL
+  d <- tab$data
+  grouped <- "row" %in% names(d) && !isTRUE(tab$plain)
+  cols <- if (grouped) setdiff(names(d), "group") else names(d)
+  hdr <- if (grouped && !is.null(arms)) c("", arms$label[match(cols[-1], arms$arm)]) else cols
+  sizes <- if (is.null(layout)) seq(size, 7, by = -0.5) else layout$size
+  for (sz in sizes) {
+    ft <- tes_flextable(tab, arms)
+    ft <- flextable::fontsize(ft, size = sz, part = "header")
+    ft <- flextable::fontsize(ft, size = sz, part = "body")
+    ft <- flextable::fontsize(ft, size = sz - 1.5, part = "footer")
+    if (!is.null(layout)) { w <- layout$widths; break }
+    ft <- flextable::autofit(ft)
+    w <- flextable::dim_pretty(ft, part = "all")$widths
+    if (length(w) != length(cols)) break
+    if (sum(w) <= width) { w <- w * width / sum(w); break }
+    # narrowest width of each column: its longest unbreakable word (text wraps at spaces)
+    minw <- vapply(seq_along(cols), function(j)
+      max(.word_width(d[[cols[j]]], sz, bold = grouped && j == 1), .word_width(hdr[j], sz, bold = TRUE)), numeric(1)) + 0.12
+    minw <- pmin(minw, w)
+    # wrap only when it leaves some room to spare; otherwise try a smaller font
+    if (sum(minw) <= 0.85 * width || sz <= 7) {
+      w <- if (sum(minw) <= width) .share_width(minw, w, width) else minw * width / sum(minw)
+      break
+    }
+  }
+  ft <- flextable::width(ft, width = w)
+  if (title) {
+    ft <- flextable::add_header_lines(ft, tab$title)
+    ft <- flextable::bg(ft, i = 1, bg = "white", part = "header")
+    ft <- flextable::color(ft, i = 1, color = "black", part = "header")
+    ft <- flextable::align(ft, i = 1, align = "left", part = "header")
+    ft <- flextable::font(ft, i = 1, fontname = "Arial", part = "header")
+    ft <- flextable::fontsize(ft, i = 1, size = size + 1, part = "header")
+    ft <- flextable::border_remove(ft)
+    ft <- flextable::hline(ft, i = 1, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "header")
+    ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "body")
+  }
+  attr(ft, "tes_layout") <- list(size = sz, widths = w)
+  ft
+}
+
+# Column widths between the narrowest (`minw`) and natural (`natw`) widths, adding
+# up to `width`: columns that need little extra room (and columns like them) are
+# given their natural width first, so that wrapping is left to the long texts
+.share_width <- function(minw, natw, width) {
+  gap <- natw - minw; extra <- width - sum(minw); w <- minw
+  grp <- round(gap / 0.05)
+  for (g in sort(unique(grp))) {
+    j <- which(grp == g)
+    if (sum(gap[j]) > extra) break
+    w[j] <- natw[j]; extra <- extra - sum(gap[j]); gap[j] <- 0
+  }
+  if (sum(gap) > 0) w <- w + gap * extra / sum(gap) else w <- w * width / sum(w)
+  w
+}
+
+# Width (inches) of the longest word of each string, Arial/Helvetica metrics
+.word_width <- function(x, size, bold = FALSE) {
+  x <- unique(unlist(strsplit(as.character(x[!is.na(x)]), "[[:space:]]+")))
+  x <- x[nzchar(x)]
+  if (!length(x)) return(0)
+  old <- grDevices::dev.cur()
+  if (requireNamespace("ragg", quietly = TRUE)) {
+    ragg::agg_png(tempfile(fileext = ".png")); fam <- "Arial"
+  } else {
+    grDevices::pdf(NULL, encoding = "CP1252"); fam <- "Helvetica"
+  }
+  on.exit({ grDevices::dev.off(); if (old > 1) grDevices::dev.set(old) })
+  gp <- grid::gpar(fontsize = size, fontface = if (bold) "bold" else "plain", fontfamily = fam)
+  suppressWarnings(max(vapply(x, function(z) grid::convertWidth(grid::grobWidth(grid::textGrob(z, gp = gp)), "in", valueOnly = TRUE), numeric(1))))
+}
+
+# PDF output for tables and the Supplementary File. Pages are drawn with
+# svglite (text measured with the same font metrics as the flextable layout) and
+# converted to PDF with rsvg, which embeds the fonts; pages are joined with qpdf.
+# cairo_pdf() is avoided: it measures text slightly wider than the flextable
+# layout, which shifts left-aligned text out of its cells. Without svglite/rsvg
+# the standard pdf() device is used (Helvetica, which has the metrics of Arial).
+.pdf_svg_ok <- function(multi = TRUE)
+  all(vapply(c("svglite", "rsvg", if (multi) "qpdf"), requireNamespace, logical(1), quietly = TRUE))
+
+.pdf_device <- function(path, width, height, onefile = TRUE) {
+  if (is.null(grDevices::pdfFonts("Arial")[[1]])) grDevices::pdfFonts(Arial = grDevices::pdfFonts("Helvetica")[[1]])
+  grDevices::pdf(path, width = width, height = height, onefile = onefile, encoding = "WinAnsi", useDingbats = FALSE)
+}
+
+# Page writer: w$new_page() starts a page (the first call starts page 1),
+# w$close() finishes the file
+.pdf_writer <- function(path, width, height, multi = TRUE) {
+  svg <- .pdf_svg_ok(multi)
+  dir <- tempfile("pdfpages_"); dir.create(dir)
+  n <- 0; open <- FALSE
+  if (!svg) { .pdf_device(path, width, height); open <- TRUE }
+  list(
+    svg = svg,
+    new_page = function() {
+      n <<- n + 1
+      if (svg) {
+        if (open) grDevices::dev.off()
+        svglite::svglite(file.path(dir, sprintf("p%04d.svg", n)), width = width, height = height, bg = "white")
+        open <<- TRUE
+      } else grid::grid.newpage()
+    },
+    close = function() {
+      if (open) grDevices::dev.off()
+      open <<- FALSE
+      if (svg) {
+        svgs <- sort(list.files(dir, "\\.svg$", full.names = TRUE))
+        pdfs <- sub("\\.svg$", ".pdf", svgs)
+        for (k in seq_along(svgs)) rsvg::rsvg_pdf(svgs[k], pdfs[k])
+        if (length(pdfs) == 1) file.copy(pdfs, path, overwrite = TRUE) else qpdf::pdf_combine(pdfs, path)
+      }
+      unlink(dir, recursive = TRUE)
+      invisible(path)
+    })
+}
+
+# Characters outside CP1252 replaced for the PDF device (indents use an em space)
+.pdf_safe_tab <- function(tab) {
+  f <- function(x) if (is.character(x)) gsub("\u2003", "\u00a0\u00a0\u00a0", x, fixed = TRUE) else x
+  tab$data[] <- lapply(tab$data, f); tab$title <- f(tab$title); tab$footnote <- f(tab$footnote)
+  tab
+}
+
+# Draw a flextable laid out at a fixed width into a PNG or PDF of that width
+.save_table_image <- function(ft, path, width) {
+  gr <- flextable::gen_grob(ft, fit = "fixed", just = "center")
+  d <- dim(gr)
+  w <- max(width, d$width) + 0.06; h <- d$height + 0.06
+  if (tolower(tools::file_ext(path)) == "pdf") {
+    pw <- .pdf_writer(path, w, h, multi = FALSE)
+    pw$new_page(); plot(gr); pw$close()
+    return(invisible(path))
+  } else if (requireNamespace("ragg", quietly = TRUE)) {
+    ragg::agg_png(path, width = w, height = h, units = "in", res = 300, background = "white")
+  } else {
+    grDevices::png(path, width = w, height = h, units = "in", res = 300, bg = "white", type = if (isTRUE(capabilities("cairo"))) "cairo" else NULL)
+  }
+  on.exit(grDevices::dev.off())
+  plot(gr)
+  invisible(path)
 }

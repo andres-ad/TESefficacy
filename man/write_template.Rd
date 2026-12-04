@@ -7,7 +7,7 @@
 write_template(
   type = c("clinical", "genotypes", "concentration", "drugs", "ampseq_samples"),
   path,
-  lang = c("en", "pt")
+  lang = c("en", "pt", "fr")
 )
 }
 \arguments{
@@ -15,7 +15,7 @@ write_template(
 
 \item{path}{output .xlsx path}
 
-\item{lang}{"en" or "pt"}
+\item{lang}{"en", "pt" or "fr"}
 }
 \description{
 Write an input template
