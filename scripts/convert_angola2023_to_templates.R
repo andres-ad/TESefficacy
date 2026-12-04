@@ -64,6 +64,16 @@ for (v in names(visits)) {
   clin[[paste0("hb_", v)]] <- num(getcol(paste("Hemoglobina", sfx)))
 }
 
+# corrections agreed with the study team (Mateusz, Dec 2026): parasitaemia found
+# on the final classification form but not on the visit form
+fix_par <- data.frame(id  = c("LL23-006", "LL23-010", "ZP23-067"),
+                      visit = c("d21", "d21", "d35"),
+                      value = c(106, 62, 5107))
+for (k in seq_len(nrow(fix_par))) clin[clin$id == fix_par$id[k], paste0("parasitemia_", fix_par$visit[k])] <- fix_par$value[k]
+# end-of-follow-up slide missing, final classification form filed as ACPR (negative slide)
+clin$parasitemia_d28[clin$id == "BL23-254"] <- 0
+clin$parasitemia_d42[clin$id == "ZP23-012"] <- 0
+
 # exclusions
 abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
              "Abandono Os pais ou acompanhantes retiraram o consentimento")
@@ -106,6 +116,22 @@ clin$exclusion_day <- ifelse(set_spp, spp_day, NA)
 # entries of "Outra Especie" that are neither a species nor "negativo" (check by hand)
 sp_all <- unlist(lapply(visits, function(sfx) getcol(paste("Outra Especie", sfx))))
 sort(unique(sp_all[!is.na(sp_all) & !sp_all %in% c("falciparum", "negativo")]))
+
+# exclusions agreed with the study team: too little data (BL23-295, LL23-031, BL23-380);
+# BD23-090: persistent vomiting on day 2 without microscopy -> lost to follow-up.
+# BL23-205 and BL23-206 ("Outra exclusão" without reason, complete data) are classified
+# from the visit data (ACPR) by the rule above.
+clin$exclusion_code[clin$id %in% c("BL23-295", "LL23-031", "BL23-380", "BD23-090")] <- "LFU"
+
+# check against the site's final classification ("Classification"), which the study
+# team uses for the efficacy endpoints: list every disagreement and look at it
+chk <- classify_who(clinical_from_df(clin)$data)
+site_class <- raw$Classification[match(chk$id, raw$Codigo)]
+table(site_class, chk$who_class, useNA = "ifany")
+agree <- (chk$who_class %in% c("LCF", "LPF", "ETF") & site_class %in% "Falência terapêutica") |
+  (chk$who_class == "ACPR" & grepl("^Completou", site_class)) |
+  (chk$who_class %in% c("WTH", "VIO", "SPP", "LFU") & site_class %in% "Outra exclusão")
+chk[!agree, c("id", "site", "drug", "who_class", "failure_day", "excl_note")]
 # excluded with a reason not in the lists: classified from the visit data
 unique(reason[excluded & !is.na(reason) & !reason %in% c(abandon, vio, spp)])
 
