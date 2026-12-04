@@ -2,10 +2,14 @@
 % Please edit documentation in R/report.R
 \name{export_table}
 \alias{export_table}
-\title{Export one table: Excel (formatted, ready to paste into documents) or Word}
+\title{Export one table: Excel (formatted, ready to paste into documents), Word, PNG or PDF}
 \usage{
-export_table(tab, path, arms = NULL)
+export_table(tab, path, arms = NULL, width = 6.5)
+}
+\arguments{
+\item{width}{width of PNG/PDF images in inches (6.5 = text width of a portrait
+Letter/A4 page with default margins; 9 = landscape)}
 }
 \description{
-Export one table: Excel (formatted, ready to paste into documents) or Word
+Export one table: Excel (formatted, ready to paste into documents), Word, PNG or PDF
 }

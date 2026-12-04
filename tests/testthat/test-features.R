@@ -123,3 +123,35 @@ test_that("Table 1 rows, Table 3 days and table image exports follow the options
   expect_match(r$tables$t2$data[[3]][grep("Age", r$tables$t2$data$row)[1]], "\n(", fixed = TRUE)
   f <- tempfile(fileext = ".pdf"); export_table(r$tables$t1, f); expect_true(file.size(f) > 0)
 })
+
+test_that("table images are drawn at the requested page width", {
+  st <- default_settings(); st$n_draws <- 10
+  r <- finalize_tes(prepare_tes(cl, ge, co, settings = st))
+  a <- arm_order(r$who, r$drugs)
+  for (id in c("t1", "t5", "t8")) {
+    ft <- table_flextable_fixed(r$tables[[id]], a, width = 6.5)
+    expect_equal(sum(attr(ft, "tes_layout")$widths), 6.5, tolerance = 1e-6)
+    expect_gte(attr(ft, "tes_layout")$size, 7)
+  }
+  f <- tempfile(fileext = ".png"); export_table(r$tables$t5, f, a, width = 6.5)
+  expect_true(file.exists(f))
+  f2 <- tempfile(fileext = ".pdf"); export_table(r$tables$t5, f2, a, width = 9)
+  expect_true(file.exists(f2))
+})
+
+test_that("Supplementary File is written in Word and PDF", {
+  st <- default_settings(); st$n_draws <- 10
+  r <- finalize_tes(prepare_tes(cl, ge, co, settings = st))
+  d <- tempfile(); dir.create(d)
+  supplementary_file(r, file.path(d, "s.docx"), title = "Test")
+  supplementary_file(r, file.path(d, "s.pdf"), sections = c("methods", "recurrence"))
+  expect_true(all(file.exists(file.path(d, c("s.docx", "s.pdf")))))
+  b <- TESefficacy:::.supp_blocks(r, supplementary_sections(), NULL, 6.5)
+  titles <- unlist(lapply(b, function(x) if (x$type == "table") x$tab$title))
+  expect_match(titles[1], "^Table S1\\. ")
+  expect_equal(length(unique(sub("\\..*", "", titles))), length(titles))
+  st$output_lang <- "pt"
+  rp <- finalize_tes(prepare_tes(cl, ge, co, settings = st))
+  bp <- TESefficacy:::.supp_blocks(rp, "methods", NULL, 6.5)
+  expect_match(bp[[1]]$text, "^Ficheiro suplementar")
+})

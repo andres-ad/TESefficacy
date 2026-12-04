@@ -35,7 +35,6 @@ app_ui <- function() {
         col_widths = c(4, 8),
         bslib::card(
           bslib::card_header(.t("templates")),
-          shiny::radioButtons("tpl_lang", .t("tpl_language"), setNames(c("en", "pt"), c("English", "Portugu\u00eas")), inline = TRUE),
           .dl("tpl_clin", "tpl_clin", class = "btn-sm mb-1"),
           .dl("tpl_geno", "tpl_geno", class = "btn-sm mb-1"),
           .dl("tpl_conc", "tpl_conc", class = "btn-sm mb-1"),
@@ -178,7 +177,9 @@ app_ui <- function() {
                                     .dl("tab_xlsx", "Excel", class = "btn-sm mb-3"),
                                     .dl("tab_docx", "Word", class = "btn-sm mb-3"),
                                     .dl("tab_pdf", "PDF", class = "btn-sm mb-3"),
-                                    .dl("tab_png", "PNG", class = "btn-sm mb-3")),
+                                    .dl("tab_png", "PNG", class = "btn-sm mb-3"),
+                                    shiny::div(class = "mb-2", .radio("img_width", .t("img_width"), c("img_portrait", "img_landscape"),
+                                                                      c("6.5", "9"), inline = TRUE))),
                          shiny::conditionalPanel("input.tab_id == 't1'", class = "border rounded p-2 mb-2",
                            shiny::checkboxGroupInput("t1_rows", .t("t1_rows"), inline = TRUE, selected = c("LFU", "WTH", "VIO", "SPP"),
                              choiceNames = list("LFU", "WTH", "VIO", "SPP"), choiceValues = c("LFU", "WTH", "VIO", "SPP")),
@@ -226,6 +227,15 @@ app_ui <- function() {
                    .dl("dl_figs", "dl_figs"), .dl("dl_tables_docx", "dl_tables_docx"),
                    .dl("dl_patients", "dl_patients"), .dl("dl_rds", "dl_rds")),
         shiny::helpText(.t("rds_help"))
+      ),
+      bslib::card(
+        bslib::card_header(.t("supp_file")),
+        shiny::helpText(.t("supp_help")),
+        shiny::checkboxGroupInput("supp_sections", .t("supp_sections"), inline = TRUE,
+                                  choiceNames = lapply(paste0("supp_", supplementary_sections()), .t),
+                                  choiceValues = supplementary_sections(),
+                                  selected = setdiff(supplementary_sections(), "main")),
+        shiny::div(class = "d-flex flex-wrap gap-2", .dl("dl_supp_docx", "dl_supp_docx"), .dl("dl_supp_pdf", "dl_supp_pdf"))
       )
     ),
     bslib::nav_spacer(),
@@ -244,13 +254,12 @@ app_server <- function(input, output, session) {
   shiny::observeEvent(lang(), {
     session$sendCustomMessage("tes-i18n", .ui_message(lang()))
     if (lang() %in% c("en", "pt")) shiny::updateRadioButtons(session, "output_lang", selected = lang())
-    shiny::updateRadioButtons(session, "tpl_lang", selected = if (lang() == "pt") "pt" else "en")
   })
 
-  # ---- templates
+  # ---- templates: always in the interface language
   tpl <- function(type) shiny::downloadHandler(
-    filename = function() paste0("TES_template_", type, "_", input$tpl_lang, ".xlsx"),
-    content = function(file) write_template(type, file, input$tpl_lang))
+    filename = function() paste0("TES_template_", type, "_", lang(), ".xlsx"),
+    content = function(file) write_template(type, file, lang()))
   output$tpl_clin <- tpl("clinical"); output$tpl_geno <- tpl("genotypes")
   output$tpl_conc <- tpl("concentration"); output$tpl_drugs <- tpl("drugs"); output$tpl_samples <- tpl("ampseq_samples")
 
@@ -558,7 +567,10 @@ app_server <- function(input, output, session) {
   output$fig_prob_pdf <- fig_dl(prob_p, "recurrence_probabilities", "pdf", 8, 9); output$fig_prob_png <- fig_dl(prob_p, "recurrence_probabilities", "png", 8, 9)
   tab_dl <- function(ext) shiny::downloadHandler(
     filename = function() paste0("TES_", input$tab_id, ".", ext),
-    content = function(file) { r <- res(); export_table(r$tables[[input$tab_id]], file, arm_order(r$who, r$drugs)) })
+    content = function(file) {
+      r <- res(); w <- suppressWarnings(as.numeric(input$img_width)); if (!length(w) || is.na(w)) w <- 6.5
+      export_table(r$tables[[input$tab_id]], file, arm_order(r$who, r$drugs), width = w)
+    })
   output$tab_xlsx <- tab_dl("xlsx"); output$tab_docx <- tab_dl("docx"); output$tab_pdf <- tab_dl("pdf"); output$tab_png <- tab_dl("png")
 
   # ---- downloads
@@ -586,6 +598,12 @@ app_server <- function(input, output, session) {
       if (nrow(r$recurrences)) pat <- merge(pat, r$recurrences[, setdiff(names(r$recurrences), c("arm", "site", "drug", "who_class", "failure_day"))], by = "id", all.x = TRUE)
       utils::write.csv(pat, file, row.names = FALSE, na = "")
     })
+  supp_dl <- function(fmt) shiny::downloadHandler(
+    filename = function() paste0("TES_supplementary_file_", stamp(), ".", fmt),
+    content = function(file) shiny::withProgress(message = U("rendering"), value = 0.5,
+      supplementary_file(res(), file, fmt, title = if (nzchar(input$rep_title)) input$rep_title else NULL,
+                         sections = if (is.null(input$supp_sections)) character() else input$supp_sections)))
+  output$dl_supp_docx <- supp_dl("docx"); output$dl_supp_pdf <- supp_dl("pdf")
   output$dl_rds <- shiny::downloadHandler(filename = function() paste0("TES_results_", stamp(), ".rds"),
                                           content = function(file) saveRDS(res(), file))
 }

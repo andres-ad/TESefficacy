@@ -10,8 +10,8 @@ Description: Shiny application and R functions to analyse antimalarial
     classifies recurrences with the WHO 2/3 and 3/3 match-counting rules, the
     Bayesian algorithm (MalReBay) and ASTER (asterTES), and estimates
     uncorrected and PCR-corrected efficacy by per-protocol and Kaplan-Meier
-    analysis. Provides input templates in English and Portuguese and
-    downloadable reports.
+    analysis. Provides input templates in English, Portuguese and French and
+    downloadable reports, including a Supplementary File (Word, PDF).
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends:
@@ -42,6 +42,10 @@ Suggests:
     asterTES,
     dcifer,
     cmdstanr,
+    ragg,
+    svglite,
+    rsvg,
+    qpdf,
     testthat (>= 3.0.0)
 Remotes:
     SwissTPH/MalReBay,

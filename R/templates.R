@@ -1,4 +1,4 @@
-# Input templates (xlsx) in English or Portuguese.
+# Input templates (xlsx) in English, Portuguese or French.
 
 .instructions <- function(type, lang) {
   en <- list(
@@ -65,7 +65,51 @@
       "Tabela de f\u00e1rmacos: uma linha por f\u00e1rmaco, com a dura\u00e7\u00e3o do seguimento (28 ou 42 dias) e o n\u00famero de doses por dia.",
       "Faixas de dose: mg do componente artemisinina por dose, por faixa de peso (limite inferior inclu\u00eddo, superior exclu\u00eddo). Use Inf quando n\u00e3o h\u00e1 limite superior.")
   )
-  if (lang == "pt") pt[[type]] else en[[type]]
+  fr <- list(
+    clinical = c(
+      "Une ligne par patient. Ne renommez pas les colonnes (l'ordre n'a pas d'importance) ; laissez vides ou supprimez les colonnes facultatives non recueillies.",
+      "Visites : d<jour> sont les visites programm\u00e9es (d0, d1, d2, d3, d7, ... d42 dans le mod\u00e8le) et u<n> les visites non programm\u00e9es (u1, u2, u3). D'autres visites peuvent \u00eatre ajout\u00e9es avec la m\u00eame nomenclature (par exemple jour_d63, parasitemie_d63, fievre_d63 pour un suivi de 63 jours ; jour_u4, parasitemie_u4, ... pour d'autres visites non programm\u00e9es). Supprimez les colonnes d35/d42 ou laissez-les vides si le suivi est de 28 jours.",
+      "Pour les visites programm\u00e9es, la colonne 'jour' peut rester vide (le jour nominal est utilis\u00e9). Pour les visites non programm\u00e9es, 'jour' est obligatoire.",
+      "Parasit\u00e9mie : P. falciparum asexu\u00e9s par \u00b5L. \u00c9crivez 0 si la lame est n\u00e9gative. Laissez vide si la visite n'a pas eu lieu ou si aucune lame n'a \u00e9t\u00e9 lue.",
+      "Fi\u00e8vre : 1 = temp\u00e9rature axillaire >= 37,5 \u00b0C, 0 = pas de fi\u00e8vre. Si fi\u00e8vre est vide et que la temp\u00e9rature est renseign\u00e9e, la fi\u00e8vre est d\u00e9duite de la temp\u00e9rature.",
+      "Code d'exclusion : laissez vide pour les patients non exclus. WTH = retrait du consentement ; VIO = violation du protocole (traitement incomplet, autre antipaludique, maladie intercurrente, signes de danger sans parasit\u00e9mie) ; SPP = esp\u00e8ce non falciparum pendant le suivi ; LFU = perdu de vue.",
+      "N'introduisez PAS la classification finale de l'OMS : l'application d\u00e9duit ETF, LCF, LPF, ACPR et LFU des donn\u00e9es des visites.",
+      "M\u00e9dicament : utilisez les codes de la table des m\u00e9dicaments (AL, ASAQ, DHAP, ASPY par d\u00e9faut). D'autres m\u00e9dicaments peuvent \u00eatre ajout\u00e9s \u00e0 la table.",
+      "Les lignes d'exemple sont fictives : supprimez-les avant de saisir les donn\u00e9es."),
+    genotypes = c(
+      "Format long : une ligne par all\u00e8le (code, jour, marqueur, locus, allele). Un \u00e9chantillon avec plusieurs all\u00e8les \u00e0 un locus a plusieurs lignes. Un \u00e9chantillon dans lequel rien n'a \u00e9t\u00e9 d\u00e9tect\u00e9 a une ligne avec marqueur, locus et allele vides.",
+      "locus : le locus ou la cible d'amplicon. marqueur : la famille all\u00e9lique des marqueurs de taille de fragment (K1, MAD20, RO33 pour msp1 ; FC27, IC ou 3D7 pour msp2) ; laissez vide pour les autres loci (glurp, POLYA, microsatellites, cibles d'amplicons).",
+      "\u00c9lectrophor\u00e8se capillaire / gel : les all\u00e8les sont des tailles de fragment (pb). La feuille Marqueurs indique la tol\u00e9rance (pb) dans laquelle deux fragments sont le m\u00eame all\u00e8le ; modifiez-la pour d\u00e9crire votre panel.",
+      "S\u00e9quen\u00e7age d'amplicons ou tout g\u00e9notype cat\u00e9goriel : les all\u00e8les sont des identifiants ou des s\u00e9quences, compar\u00e9s exactement. Les loci \u00e0 all\u00e8les non num\u00e9riques sont d\u00e9tect\u00e9s automatiquement. Les r\u00e9sultats des pipelines d'amplicons (allele_data.txt ou allele_data_collapsed.txt) peuvent \u00eatre charg\u00e9s directement dans l'application avec une feuille d'\u00e9chantillons, \u00e0 la place de ce mod\u00e8le.",
+      "densite_qpcr (facultatif) : densit\u00e9 parasitaire par qPCR par \u00b5L, r\u00e9p\u00e9t\u00e9e sur les lignes de l'\u00e9chantillon ou indiqu\u00e9e sur l'une d'elles ; 0 si PCR n\u00e9gative.",
+      "Les fichiers larges (une ligne par \u00e9chantillon avec des colonnes d'all\u00e8les <marqueur>_<n>, par exemple K1_1, K1_2, POLYA_1) sont aussi accept\u00e9s et convertis.",
+      "Les lignes d'exemple sont fictives : supprimez-les avant de saisir les donn\u00e9es."),
+    concentration = c(
+      "Une ligne par patient avec une concentration du m\u00e9dicament au jour 7 (par exemple, lum\u00e9fantrine dans les bras AL, pip\u00e9raquine dans les bras DHAP).",
+      "Les bras, le nom de l'analyte, l'unit\u00e9 et le seuil se d\u00e9finissent dans l'application (par d\u00e9faut : lum\u00e9fantrine dans AL, \u00b5g/mL, 0,2).",
+      "Pour les valeurs inf\u00e9rieures \u00e0 la limite de quantification, \u00e9crivez la valeur rendue par le laboratoire (ou 0) et TRUE dans inferieur_lq."),
+    ampseq_samples = c(
+      "Feuille d'\u00e9chantillons pour les fichiers d'all\u00e8les de s\u00e9quen\u00e7age d'amplicons (allele_data.txt ou allele_data_collapsed.txt) : une ligne par \u00e9chantillon s\u00e9quenc\u00e9.",
+      "nom_echantillon doit \u00eatre \u00e9crit exactement comme dans le fichier d'all\u00e8les. Les \u00e9chantillons du fichier d'all\u00e8les absents de cette feuille (par exemple des contr\u00f4les) sont ignor\u00e9s.",
+      "Plusieurs noms d'\u00e9chantillon pour le m\u00eame patient et le m\u00eame jour (r\u00e9plicats) sont combin\u00e9s.",
+      "Les lignes d'exemple sont fictives : supprimez-les avant de saisir les donn\u00e9es."),
+    drugs = c(
+      "Table des m\u00e9dicaments : une ligne par m\u00e9dicament, avec la dur\u00e9e du suivi (28 ou 42 jours) et le nombre de doses par jour.",
+      "Tranches de dose : mg du d\u00e9riv\u00e9 de l'art\u00e9misinine par dose, par tranche de poids (borne inf\u00e9rieure incluse, borne sup\u00e9rieure exclue). Utilisez Inf s'il n'y a pas de limite sup\u00e9rieure.")
+  )
+  list(en = en, pt = pt, fr = fr)[[lang]][[type]]
+}
+
+# Sheet names and labels of the templates
+.tpl_labels <- function(lang) {
+  list(
+    en = list(data = "Data", dict = "Dictionary", ins = "Instructions", codes = "Exclusion_codes", markers = "Markers",
+              bands = "Dosing_bands", yes = "yes", no = "no", dict_cols = c("column", "type", "required", "description")),
+    pt = list(data = "Dados", dict = "Dicionario", ins = "Instrucoes", codes = "Codigos_exclusao", markers = "Marcadores",
+              bands = "Faixas_dose", yes = "sim", no = "n\u00e3o", dict_cols = c("coluna", "tipo", "obrigatoria", "descricao")),
+    fr = list(data = "Donn\u00e9es", dict = "Dictionnaire", ins = "Instructions", codes = "Codes_exclusion", markers = "Marqueurs",
+              bands = "Tranches_dose", yes = "oui", no = "non", dict_cols = c("colonne", "type", "obligatoire", "description"))
+  )[[lang]]
 }
 
 .example_clinical <- function() {
@@ -115,7 +159,8 @@
 .write_template <- function(path, data, dict, instructions, lang, extra_sheets = list()) {
   wb <- openxlsx::createWorkbook()
   hs <- openxlsx::createStyle(textDecoration = "bold", fgFill = "#1a1a1a", fontColour = "white")
-  sheet_data <- if (lang == "pt") "Dados" else "Data"
+  lb <- .tpl_labels(lang)
+  sheet_data <- lb$data
   openxlsx::addWorksheet(wb, sheet_data)
   openxlsx::writeData(wb, sheet_data, data, headerStyle = hs)
   openxlsx::freezePane(wb, sheet_data, firstRow = TRUE, firstCol = TRUE)
@@ -126,17 +171,17 @@
     openxlsx::setColWidths(wb, nm, cols = seq_len(ncol(extra_sheets[[nm]])), widths = "auto")
   }
   if (!is.null(dict)) {
-    sheet_dict <- if (lang == "pt") "Dicionario" else "Dictionary"
+    sheet_dict <- lb$dict
     dd <- data.frame(
       column = dict[[lang]], type = dict$type,
-      required = ifelse(dict$required, ifelse(lang == "pt", "sim", "yes"), ifelse(lang == "pt", "n\u00e3o", "no")),
-      description = if (lang == "pt") dict$desc_pt else dict$desc_en, stringsAsFactors = FALSE)
-    if (lang == "pt") names(dd) <- c("coluna", "tipo", "obrigatoria", "descricao")
+      required = ifelse(dict$required, lb$yes, lb$no),
+      description = dict[[paste0("desc_", lang)]], stringsAsFactors = FALSE)
+    names(dd) <- lb$dict_cols
     openxlsx::addWorksheet(wb, sheet_dict)
     openxlsx::writeData(wb, sheet_dict, dd, headerStyle = hs)
     openxlsx::setColWidths(wb, sheet_dict, cols = 1:4, widths = c(28, 12, 12, 100))
   }
-  sheet_ins <- if (lang == "pt") "Instrucoes" else "Instructions"
+  sheet_ins <- lb$ins
   openxlsx::addWorksheet(wb, sheet_ins)
   openxlsx::writeData(wb, sheet_ins, data.frame(x = instructions), colNames = FALSE)
   openxlsx::setColWidths(wb, sheet_ins, cols = 1, widths = 140)
@@ -148,25 +193,26 @@
 #'
 #' @param type one of "clinical", "genotypes", "concentration", "drugs"
 #' @param path output .xlsx path
-#' @param lang "en" or "pt"
+#' @param lang "en", "pt" or "fr"
 #' @export
 write_template <- function(type = c("clinical", "genotypes", "concentration", "drugs", "ampseq_samples"),
-                           path, lang = c("en", "pt")) {
+                           path, lang = c("en", "pt", "fr")) {
   type <- match.arg(type); lang <- match.arg(lang)
+  lb <- .tpl_labels(lang)
   ins <- .instructions(type, lang)
   if (type == "clinical") {
     dict <- clinical_dictionary()
     ex <- .rename_to_lang(.example_clinical(), dict, lang)
     codes <- tes_exclusion_codes()
     codes <- data.frame(code = codes$code, description = codes[[lang]])
-    extra <- setNames(list(codes), if (lang == "pt") "Codigos_exclusao" else "Exclusion_codes")
+    extra <- setNames(list(codes), lb$codes)
     .write_template(path, ex, dict, ins, lang, extra)
   } else if (type == "genotypes") {
     dict <- genotype_dictionary()
     ex <- .rename_to_lang(.example_genotypes(), dict, lang)
     mk <- default_markers()
     .write_template(path, ex, dict, ins, lang,
-                    setNames(list(mk), if (lang == "pt") "Marcadores" else "Markers"))
+                    setNames(list(mk), lb$markers))
   } else if (type == "ampseq_samples") {
     dict <- ampseq_sample_dictionary()
     ex <- .rename_to_lang(.example_ampseq_samples(), dict, lang)
@@ -177,7 +223,6 @@ write_template <- function(type = c("clinical", "genotypes", "concentration", "d
     .write_template(path, ex, dict, ins, lang)
   } else {
     .write_template(path, default_drugs(), NULL, ins, lang,
-                    setNames(list(default_dosing_bands()),
-                             if (lang == "pt") "Faixas_dose" else "Dosing_bands"))
+                    setNames(list(default_dosing_bands()), lb$bands))
   }
 }

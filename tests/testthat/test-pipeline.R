@@ -26,8 +26,8 @@ test_that("pipeline runs on simulated data and recovers the truth", {
   f <- tempfile(fileext = ".xlsx"); export_xlsx(res, f); expect_true(file.exists(f))
 })
 
-test_that("templates are written and read back in both languages", {
-  for (lang in c("en", "pt")) {
+test_that("templates are written and read back in the three languages", {
+  for (lang in c("en", "pt", "fr")) {
     f <- tempfile(fileext = ".xlsx")
     write_template("clinical", f, lang)
     r <- read_clinical(f)
@@ -36,9 +36,16 @@ test_that("templates are written and read back in both languages", {
     expect_equal(nrow(r$data), 2)
     g <- tempfile(fileext = ".xlsx"); write_template("genotypes", g, lang)
     expect_equal(nrow(read_genotypes(g)$samples), 2)
+    expect_equal(read_genotypes(g)$lang, lang)
     k <- tempfile(fileext = ".xlsx"); write_template("concentration", k, lang)
     expect_equal(nrow(read_concentration(k)$data), 2)
+    d <- tempfile(fileext = ".xlsx"); write_template("drugs", d, lang)
+    expect_equal(nrow(read_drugs(d)$bands), nrow(default_dosing_bands()))
+    a <- tempfile(fileext = ".xlsx"); write_template("ampseq_samples", a, lang)
+    expect_true(file.exists(a))
   }
+  # French messages for French templates
+  expect_match(TESefficacy:::.msg("dup_id", "fr", "X"), "^Code patient en double")
 })
 
 test_that("ASTER runs when available", {
