@@ -1,0 +1,240 @@
+# Configuration: visits, column dictionaries (EN/PT), drugs, dosing bands, markers.
+
+#' Default visit identifiers of the clinical template
+#'
+#' Scheduled visits are "d<day>" (nominal day); unscheduled visits "u<n>".
+#' The template can be extended with more columns (e.g. d49, d56, d63, u4):
+#' visits are detected from the column names.
+#' @export
+default_visit_ids <- function() {
+  c("d0", "d1", "d2", "d3", "d7", "d14", "d21", "d28", "d35", "d42", "u1", "u2", "u3")
+}
+
+#' Visit table (identifier, nominal day, scheduled)
+#' @param ids visit identifiers ("d<day>" or "u<n>")
+#' @export
+tes_visits <- function(ids = default_visit_ids()) {
+  ids <- unique(ids[grepl("^[du][0-9]+$", ids)])
+  sched <- startsWith(ids, "d")
+  num <- as.numeric(substring(ids, 2))
+  o <- order(!sched, num)
+  data.frame(visit = ids[o], nominal = ifelse(sched, num, NA)[o], scheduled = sched[o],
+             stringsAsFactors = FALSE)
+}
+
+# Visit identifiers present in a data frame with internal keys
+.visit_ids <- function(df) {
+  v <- sub("^(day|parasitemia|fever|temperature|danger|hb)_", "",
+           grep("^(day|parasitemia|fever|temperature|danger|hb)_[du][0-9]+$", names(df), value = TRUE))
+  tes_visits(c(default_visit_ids(), v))$visit
+}
+
+# Exclusion codes accepted in the clinical template
+tes_exclusion_codes <- function() {
+  data.frame(
+    code = c("WTH", "VIO", "SPP", "LFU"),
+    en   = c("Withdrawal of consent", "Protocol violation (incomplete treatment, other antimalarial, intercurrent illness, ...)",
+             "Non-falciparum species during follow-up", "Lost to follow-up"),
+    pt   = c("Retirada do consentimento", "Viola\u00e7\u00e3o do protocolo (tratamento incompleto, outro antimal\u00e1rico, doen\u00e7a intercorrente, ...)",
+             "Esp\u00e9cie n\u00e3o falciparum durante o seguimento", "Perdido no seguimento"),
+    stringsAsFactors = FALSE
+  )
+}
+
+# ---------------------------------------------------------------------------
+# Column dictionaries. `key` is the internal name; `en`/`pt` are the template
+# headers. Visit-level variables are expanded for every visit in tes_visits().
+# ---------------------------------------------------------------------------
+
+.clin_patient_cols <- function() {
+  data.frame(
+    key = c("id", "site", "drug", "enrol_date", "age_years", "sex", "weight_kg",
+            "height_cm", "muac_cm", "exclusion_code"),
+    en  = c("id", "site", "drug", "enrolment_date", "age_years", "sex", "weight_kg",
+            "height_cm", "muac_cm", "exclusion_code"),
+    pt  = c("codigo", "local", "farmaco", "data_entrada", "idade_anos", "sexo", "peso_kg",
+            "altura_cm", "pb_cm", "codigo_exclusao"),
+    type = c("character", "character", "character", "date", "numeric", "character", "numeric",
+             "numeric", "numeric", "character"),
+    required = c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    desc_en = c(
+      "Unique patient code",
+      "Study site (e.g. province)",
+      "Drug code; must match the drug table (AL, ASAQ, DHAP, ASPY by default)",
+      "Date of enrolment (YYYY-MM-DD)",
+      "Age in years (decimals allowed)",
+      "F or M",
+      "Body weight on day 0 (kg)",
+      "Height or length on day 0 (cm), optional",
+      "Mid-upper arm circumference on day 0 (cm), optional",
+      "Leave empty if not excluded. WTH, VIO, SPP or LFU (see Instructions)"),
+    desc_pt = c(
+      "C\u00f3digo \u00fanico do paciente",
+      "Local do estudo (por exemplo, prov\u00edncia)",
+      "C\u00f3digo do f\u00e1rmaco; deve existir na tabela de f\u00e1rmacos (AL, ASAQ, DHAP, ASPY por defeito)",
+      "Data de entrada (AAAA-MM-DD)",
+      "Idade em anos (decimais permitidos)",
+      "F ou M",
+      "Peso no dia 0 (kg)",
+      "Altura ou comprimento no dia 0 (cm), opcional",
+      "Per\u00edmetro braquial no dia 0 (cm), opcional",
+      "Deixar vazio se n\u00e3o exclu\u00eddo. WTH, VIO, SPP ou LFU (ver Instru\u00e7\u00f5es)"),
+    stringsAsFactors = FALSE
+  )
+}
+
+.clin_visit_vars <- function() {
+  data.frame(
+    var = c("day", "parasitemia", "fever", "temperature", "danger", "hb"),
+    en  = c("day", "parasitemia", "fever", "temperature", "danger_signs", "hb"),
+    pt  = c("dia", "parasitemia", "febre", "temperatura", "sinais_perigo", "hemoglobina"),
+    type = c("numeric", "numeric", "numeric", "numeric", "numeric", "numeric"),
+    required_d0 = c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    desc_en = c(
+      "Actual day of the visit relative to day 0 (required for unscheduled visits)",
+      "Asexual P. falciparum parasites per \u00b5L; 0 if the slide is negative; empty if not done",
+      "1 if axillary temperature >= 37.5 \u00b0C (or fever by protocol definition), 0 otherwise",
+      "Axillary temperature (\u00b0C), optional; used if fever is empty",
+      "1 if danger signs or severe malaria, 0 otherwise; optional",
+      "Haemoglobin (g/dL), optional"),
+    desc_pt = c(
+      "Dia real da visita em rela\u00e7\u00e3o ao dia 0 (obrigat\u00f3rio nas visitas n\u00e3o programadas)",
+      "Parasitas assexuados de P. falciparum por \u00b5L; 0 se a l\u00e2mina for negativa; vazio se n\u00e3o realizado",
+      "1 se temperatura axilar >= 37,5 \u00b0C (ou febre segundo o protocolo), 0 caso contr\u00e1rio",
+      "Temperatura axilar (\u00b0C), opcional; usada se febre estiver vazia",
+      "1 se sinais de perigo ou mal\u00e1ria grave, 0 caso contr\u00e1rio; opcional",
+      "Hemoglobina (g/dL), opcional"),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Full clinical column dictionary (patient + visit-level columns)
+#' @param visits visit identifiers (see [tes_visits()])
+#' @export
+clinical_dictionary <- function(visits = default_visit_ids()) {
+  pc <- .clin_patient_cols()
+  pc$visit <- NA_character_
+  pc$var   <- pc$key
+  vv <- .clin_visit_vars()
+  vis <- tes_visits(visits)$visit
+  vrows <- do.call(rbind, lapply(vis, function(v) {
+    data.frame(
+      key = paste0(vv$var, "_", v),
+      en  = paste0(vv$en, "_", v),
+      pt  = paste0(vv$pt, "_", v),
+      type = vv$type,
+      required = v == "d0" & vv$required_d0,
+      desc_en = paste0(vv$desc_en, " [", v, "]"),
+      desc_pt = paste0(vv$desc_pt, " [", v, "]"),
+      visit = v, var = vv$var,
+      stringsAsFactors = FALSE
+    )
+  }))
+  rbind(pc, vrows)
+}
+
+#' Genotyping (capillary electrophoresis) column dictionary
+#' @export
+genotype_dictionary <- function() {
+  data.frame(
+    key = c("id", "day", "pcr_density", "lab_2of3", "lab_3of3"),
+    en  = c("id", "day", "pcr_density", "lab_2of3", "lab_3of3"),
+    pt  = c("codigo", "dia", "densidade_qpcr", "lab_2de3", "lab_3de3"),
+    type = c("character", "numeric", "numeric", "character", "character"),
+    required = c(TRUE, TRUE, FALSE, FALSE, FALSE),
+    desc_en = c(
+      "Patient code (same as clinical file)",
+      "Day the sample was collected (0 for day 0)",
+      "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative",
+      "Laboratory 2/3 call (R, NI or IND), optional, for concordance only",
+      "Laboratory 3/3 call (R, NI or IND), optional, for concordance only"),
+    desc_pt = c(
+      "C\u00f3digo do paciente (o mesmo do ficheiro cl\u00ednico)",
+      "Dia da colheita da amostra (0 para o dia 0)",
+      "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo",
+      "Resultado 2/3 do laborat\u00f3rio (R, NI ou IND), opcional, s\u00f3 para concord\u00e2ncia",
+      "Resultado 3/3 do laborat\u00f3rio (R, NI ou IND), opcional, s\u00f3 para concord\u00e2ncia"),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Day 7 drug concentration column dictionary
+#' @export
+concentration_dictionary <- function() {
+  data.frame(
+    key = c("id", "d7_conc", "blq"),
+    en  = c("id", "d7_concentration", "below_loq"),
+    pt  = c("codigo", "concentracao_d7", "abaixo_lq"),
+    type = c("character", "numeric", "logical"),
+    required = c(TRUE, TRUE, FALSE),
+    desc_en = c("Patient code", "Day 7 plasma concentration of the partner drug (e.g. lumefantrine, \u00b5g/mL)",
+                "TRUE if below the limit of quantification"),
+    desc_pt = c("C\u00f3digo do paciente", "Concentra\u00e7\u00e3o plasm\u00e1tica do f\u00e1rmaco parceiro no dia 7 (por exemplo, lumefantrina, \u00b5g/mL)",
+                "TRUE se abaixo do limite de quantifica\u00e7\u00e3o"),
+    stringsAsFactors = FALSE
+  )
+}
+
+# ---------------------------------------------------------------------------
+# Drugs and dosing bands (artemisinin component, mg per dose)
+# ---------------------------------------------------------------------------
+
+#' Default drug table
+#' @export
+default_drugs <- function() {
+  data.frame(
+    drug = c("AL", "ASAQ", "DHAP", "ASPY"),
+    name = c("Artemether-lumefantrine", "Artesunate-amodiaquine",
+             "Dihydroartemisinin-piperaquine", "Artesunate-pyronaridine"),
+    follow_up_days = c(28, 28, 42, 42),
+    artemisinin = c("artemether", "artesunate", "dihydroartemisinin", "artesunate"),
+    doses_per_day = c(2, 1, 1, 1),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Default weight bands (mg of the artemisinin component per dose)
+#'
+#' Standard label dosing. Lower bound inclusive, upper bound exclusive.
+#' @export
+default_dosing_bands <- function() {
+  b <- function(drug, lo, hi, mg) data.frame(drug = drug, min_kg = lo, max_kg = hi,
+                                             mg_per_dose = mg, stringsAsFactors = FALSE)
+  rbind(
+    b("AL",   c(5, 15, 25, 35),               c(15, 25, 35, Inf),             c(20, 40, 60, 80)),
+    b("DHAP", c(5, 8, 11, 17, 25, 36, 60, 80), c(8, 11, 17, 25, 36, 60, 80, Inf), c(20, 30, 40, 60, 80, 120, 160, 200)),
+    b("ASAQ", c(4.5, 9, 18, 36),              c(9, 18, 36, Inf),              c(25, 50, 100, 200)),
+    b("ASPY", c(5, 8, 15, 20, 24, 45, 65),    c(8, 15, 20, 24, 45, 65, Inf),  c(20, 40, 60, 60, 120, 180, 240))
+  )
+}
+
+# ---------------------------------------------------------------------------
+# Genotyping markers
+# ---------------------------------------------------------------------------
+
+#' Default marker table
+#'
+#' `locus` groups msp1 (K1, MAD20, RO33) and msp2 (FC27, IC/3D7) families;
+#' `binning_method` is "msp_glurp" or "microsatellite" (fragment sizes, bp)
+#' or "exact" (categorical alleles, e.g. amplicon sequencing haplotypes);
+#' `tolerance_bp` is the maximum size difference for two fragments to be the
+#' same allele (defaults follow MalReBay's repeat lengths). Other panels are
+#' declared in the Markers sheet of the genotype file.
+#' @export
+default_markers <- function() {
+  data.frame(
+    marker = c("K1", "MAD20", "RO33", "FC27", "IC", "3D7", "glurp", "POLYA",
+               "TA1", "PFPK2", "2490", "313", "383", "TA109"),
+    locus  = c("msp1", "msp1", "msp1", "msp2", "msp2", "msp2", "glurp", "POLYA",
+               "TA1", "PFPK2", "2490", "313", "383", "TA109"),
+    binning_method = c(rep("msp_glurp", 7), rep("microsatellite", 7)),
+    tolerance_bp = c(2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 3),
+    stringsAsFactors = FALSE
+  )
+}
+
+# Pretty arm labels
+drug_label <- function(drug, drugs = default_drugs()) {
+  nm <- drugs$name[match(drug, drugs$drug)]
+  ifelse(is.na(nm), drug, paste0(nm, " (", drug, ")"))
+}

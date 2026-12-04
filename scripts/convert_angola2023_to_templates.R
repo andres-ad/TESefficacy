@@ -1,0 +1,136 @@
+# Convert the Angola TES 2023-2024 original files to the TESefficacy templates.
+# Study-specific: not part of the package. Run line by line, check the
+# outputs, then upload the three template files to the app (or use
+# scripts/run_analysis.R).
+#
+# Reproduces fix_machine_classification.R / compile_databases.R:
+# - "Outra exclusão" + withdrawal reason -> WTH; protocol-violation reasons ->
+#   VIO; other species -> SPP; no reason and incomplete follow-up -> LFU; no
+#   reason and complete follow-up -> not excluded.
+# - Negative slides recorded only in "Outra Especie" -> parasitaemia 0.
+# - Patient codes "BD2391" -> "BD23-091".
+
+library(TESefficacy)
+library(readxl)
+library(openxlsx)
+
+dir_data <- "~/Documents/tes_angola/data"
+f_clin <- file.path(dir_data, "AngolaTES2023_24_base_de_dados_COMPLETA_AAD.xlsx")
+f_ce   <- file.path(dir_data, "CE Results_TES_Angola.csv")
+f_conc <- file.path(dir_data, "Angola_2023_ClinLum.xlsx")
+dir_out <- file.path(dir_data, "templates")
+dir.create(dir_out, showWarnings = FALSE)
+
+# ---- Clinical -------------------------------------------------------------------
+raw <- as.data.frame(read_excel(f_clin, col_types = "text", na = c("", "NA")))
+num <- function(x) suppressWarnings(as.numeric(x))
+
+# duplicated codes must be resolved first
+raw$Codigo[duplicated(raw$Codigo)]
+
+drug_code <- ifelse(grepl("Coartem", raw$Farmaco), "AL",
+             ifelse(grepl("Duo", raw$Farmaco), "DHAP",
+             ifelse(grepl("ASAQ", raw$Farmaco), "ASAQ",
+             ifelse(grepl("Pyramax", raw$Farmaco), "ASPY", raw$Farmaco))))
+table(raw$Farmaco, drug_code, useNA = "ifany")
+
+enrol <- num(raw$`Data de entrada`)
+clin <- data.frame(
+  id = raw$Codigo,
+  site = raw$Provincia,
+  drug = drug_code,
+  enrolment_date = format(as.Date(enrol, origin = "1899-12-30")),
+  age_years = num(raw$Idade),
+  sex = ifelse(grepl("^F", raw$Sexo), "F", ifelse(grepl("^M", raw$Sexo), "M", NA)),
+  weight_kg = num(raw$Peso),
+  stringsAsFactors = FALSE
+)
+
+# visits: template name -> suffix in the original database
+visits <- c(d0 = "d0", d1 = "d1", d2 = "d2", d3 = "d3", d7 = "d7", d14 = "d14", d21 = "d21",
+            d28 = "d28", d35 = "d35", d42 = "d42",
+            u1 = "dVisita Não Programada 1a", u2 = "dVisita Não Programada 2a",
+            u3 = "dVisita Não Programada 3a")
+getcol <- function(name) if (name %in% names(raw)) raw[[name]] else rep(NA_character_, nrow(raw))
+for (v in names(visits)) {
+  sfx <- visits[[v]]
+  p <- num(getcol(paste("Parasitemia", sfx)))
+  other_species <- getcol(paste("Outra Especie", sfx))
+  p[is.na(p) & other_species %in% "negativo"] <- 0
+  clin[[paste0("day_", v)]] <- num(getcol(paste("Dias", sfx)))
+  clin[[paste0("parasitemia_", v)]] <- p
+  clin[[paste0("fever_", v)]] <- num(getcol(paste0("Febre", sub("^d", "", sfx))))
+  clin[[paste0("hb_", v)]] <- num(getcol(paste("Hemoglobina", sfx)))
+}
+
+# exclusions
+abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
+             "Abandono Os pais ou acompanhantes retiraram o consentimento")
+vio <- c("Não completou o tratamento (vomitos, efeitos adversos, faltou dose, etc).",
+         "Teve uma doença que interferiou com a classificação final do paciente",
+         "Sinais de malária grave ou perigo na ausência de parasitémia durante o seguimento",
+         "Tomou outro medicamento com efeito antimalárico durante o seguimento")
+spp <- "Presença de outra espécie de Plasmodium que não seja falciparum durante o seguimento"
+
+excluded <- raw$Classification %in% "Outra exclusão"
+reason <- raw$`Exclusion reason`
+end_day <- default_drugs()$follow_up_days[match(clin$drug, default_drugs()$drug)]
+sched <- c(d0 = 0, d1 = 1, d2 = 2, d3 = 3, d7 = 7, d14 = 14, d21 = 21, d28 = 28, d35 = 35, d42 = 42)
+complete <- sapply(seq_len(nrow(clin)), function(i) {
+  vv <- names(sched)[sched <= end_day[i]]
+  all(!is.na(unlist(clin[i, paste0("parasitemia_", vv)]))) && all(!is.na(unlist(clin[i, paste0("fever_", vv)])))
+})
+clin$exclusion_code <- ifelse(excluded & reason %in% abandon, "WTH",
+                       ifelse(excluded & reason %in% vio, "VIO",
+                       ifelse(excluded & reason %in% spp, "SPP",
+                       ifelse(excluded & is.na(reason) & !complete, "LFU", NA))))
+table(reason[excluded], clin$exclusion_code[excluded], useNA = "ifany")
+# excluded with a reason not in the lists: classified from the visit data
+unique(reason[excluded & !is.na(reason) & !reason %in% c(abandon, vio, spp)])
+
+# ---- Genotypes (CE) -----------------------------------------------------------------
+ce <- read.csv(f_ce, check.names = FALSE, colClasses = "character", na.strings = c("", "NA"))
+names(ce) <- trimws(names(ce))
+pid <- sub("D[0-9]+$", "", ce$Study_number)
+patient_code <- paste0(substr(pid, 1, 4), "-", formatC(as.integer(substr(pid, 5, nchar(pid))), width = 3, flag = "0"))
+lab_call <- function(x) ifelse(x %in% "RECRUDESCENCE", "R", ifelse(x %in% "NEW INFECTION", "NI",
+                                                               ifelse(x %in% "INDETERMINED", "IND", NA)))
+geno <- data.frame(id = patient_code, day = num(ce$Visit), pcr_density = num(ce$PCR_18S),
+                   lab_2of3 = lab_call(ce$Results_WHO_2_3), lab_3of3 = lab_call(ce$Results_WHO_3_3),
+                   stringsAsFactors = FALSE)
+# lab calls are on the day 0 row only: copy to the recurrence row
+for (k in c("lab_2of3", "lab_3of3")) {
+  first <- tapply(geno[[k]], geno$id, function(z) z[!is.na(z)][1])
+  geno[[k]] <- unname(first[geno$id])
+}
+# allele columns: "msp1 RO33_VIC 1" -> RO33_1, "msp2 IC_VIC 1" -> IC_1, "Poly_A HEX 1" -> POLYA_1
+fam <- c(RO33 = "RO33", K1 = "K1", MAD20 = "MAD20", FC27 = "FC27", IC = "IC")
+for (cn in grep("^(msp1|msp2|Poly_A)", names(ce), value = TRUE)) {
+  parts <- strsplit(gsub("[.]", " ", cn), " +")[[1]]
+  n <- parts[length(parts)]
+  mk <- if (parts[1] == "Poly_A") "POLYA" else fam[[sub("_.*$", "", parts[2])]]
+  geno[[paste0(mk, "_", n)]] <- num(ce[[cn]])
+}
+head(geno)
+setdiff(geno$id, clin$id)   # genotyped codes not found in the clinical file
+
+# ---- Day 7 lumefantrine ------------------------------------------------------------------
+cl <- as.data.frame(read_excel(f_conc, col_types = "text"))
+conc <- data.frame(id = paste0(substr(cl$ID, 1, 4), "-", substr(cl$ID, 5, nchar(cl$ID))),
+                   d7_concentration = num(cl$d7_lum),
+                   below_loq = toupper(cl$blq) %in% c("TRUE", "1"))
+setdiff(conc$id, clin$id)
+
+# ---- Write templates (English headers) -------------------------------------------------------
+dict <- clinical_dictionary()
+names(clin) <- ifelse(names(clin) %in% dict$key, dict$en[match(names(clin), dict$key)], names(clin))
+write.xlsx(list(Data = clin), file.path(dir_out, "clinical.xlsx"))
+write.xlsx(list(Data = geno, Markers = default_markers()), file.path(dir_out, "genotypes.xlsx"))
+write.xlsx(list(Data = conc), file.path(dir_out, "concentration.xlsx"))
+
+# ---- Check that they read cleanly -------------------------------------------------------------
+chk_clin <- read_clinical(file.path(dir_out, "clinical.xlsx"))
+chk_geno <- read_genotypes(file.path(dir_out, "genotypes.xlsx"), clinical_ids = chk_clin$data$id)
+chk_conc <- read_concentration(file.path(dir_out, "concentration.xlsx"), clinical_ids = chk_clin$data$id)
+rbind(chk_clin$issues, chk_geno$issues, chk_conc$issues)
+table(classify_who(chk_clin$data)$who_class)

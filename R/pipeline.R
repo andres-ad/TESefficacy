@@ -1,0 +1,148 @@
+# Analysis pipeline shared by the app, the report and scripts.
+
+#' Default analysis settings
+#' @export
+default_settings <- function() {
+  list(
+    early_day = 7,              # late failures before this day: failure without genotyping
+    ind = "exclude",            # indeterminate recurrences in KM: "exclude" or "censor"
+    group = "site",             # allele frequencies: "site" or "pooled"
+    n_draws = 1000,             # Monte Carlo draws for probabilistic methods
+    primary_method = "who_2of3",# method used in outcome tables and secondary outcome
+    prob_threshold = 0.5,       # threshold to display probabilistic calls as R/NI
+    limits = default_limits(),
+    mcmc = list(n_chains = 3, iter = 1000, burn_in_frac = 0.25, random_seed = 42, adapt_delta = 0.85),
+    pdet = default_pdet(),
+    aster_prior = 0.5,
+    aster_posterior = "empirical",
+    conc_drug = "AL",           # arms with day 7 drug concentrations
+    conc_name = "lumefantrine", # analyte name used in tables and figures
+    conc_unit = "\u00b5g/mL",
+    conc_threshold = 0.2,       # threshold in conc_unit (NA = no threshold analysis)
+    conc_lloq = NA              # if set, BLQ values are imputed as LLOQ/2
+  )
+}
+
+#' Prepare clinical and genotype data (no Bayesian/ASTER runs)
+#'
+#' @param clin_res,geno_res,conc_res outputs of the read_* functions
+#' @param markers marker table; NULL = markers of the genotype file
+#' @return list with clin, who, base, pairs, match, geno, conc, drugs, bands, markers, settings, issues
+#' @export
+prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = default_drugs(),
+                        bands = default_dosing_bands(), markers = NULL,
+                        settings = default_settings()) {
+  issues <- rbind(clin_res$issues, if (!is.null(geno_res)) geno_res$issues, if (!is.null(conc_res)) conc_res$issues)
+  if (is.null(clin_res$data) || any(clin_res$issues$level == "error")) {
+    stop("The clinical file has errors; fix them before running the analysis.")
+  }
+  clin <- clin_res$data
+  who <- classify_who(clin, drugs)
+  base <- baseline_vars(clin, drugs, bands, settings$limits)
+  geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
+  if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
+  pairs <- recurrence_pairs(who, geno, settings$early_day)
+  mc <- if (!is.null(geno)) match_counting(pairs, geno, markers) else NULL
+  list(clin = clin, who = who, base = base, pairs = pairs, match = mc, geno = geno,
+       conc = if (!is.null(conc_res)) conc_res$data else NULL,
+       drugs = drugs, bands = bands, markers = markers, settings = settings, issues = issues,
+       malrebay = NULL, aster = NULL)
+}
+
+#' Per-patient recurrence classification table (all methods)
+#' @export
+recurrence_table <- function(prep) {
+  pr <- prep$pairs
+  if (!nrow(pr)) return(pr)
+  out <- pr
+  mc <- prep$match
+  if (!is.null(mc)) {
+    loci <- attr(mc, "loci"); lab <- attr(mc, "labels")
+    m <- mc[, c("id", loci, "n_match", "n_scored", "call_loose", "call_strict")]
+    names(m)[names(m) == "call_loose"] <- "who_2of3"
+    names(m)[names(m) == "call_strict"] <- "who_3of3"
+    out <- merge(out, m, by = "id", all.x = TRUE, sort = FALSE)
+  }
+  if (!is.null(prep$malrebay)) {
+    out$malrebay_p <- prep$malrebay$prob$p_rec[match(out$id, prep$malrebay$prob$id)]
+  }
+  if (!is.null(prep$aster)) {
+    out$aster_p <- prep$aster$prob$p_rec[match(out$id, prep$aster$prob$id)]
+  }
+  out[order(out$arm, out$id), ]
+}
+
+#' Method labels
+#' @export
+method_labels <- function(prep = NULL) {
+  lab <- if (!is.null(prep$match)) attr(prep$match, "labels") else c(loose = "2/3", strict = "3/3")
+  c(uncorrected = "Uncorrected",
+    who_2of3 = paste0("WHO ", lab[["loose"]], " match counting"),
+    who_3of3 = paste0("WHO ", lab[["strict"]], " match counting"),
+    lab_2of3 = "Laboratory 2/3 call",
+    lab_3of3 = "Laboratory 3/3 call",
+    malrebay = "Bayesian (MalReBay)",
+    aster = "ASTER")
+}
+
+#' Build the list of classification methods available in `prep`
+#' @export
+build_methods <- function(prep) {
+  rt <- recurrence_table(prep)
+  labs <- method_labels(prep)
+  ms <- list()
+  if (!nrow(rt)) return(ms)
+  mk <- function(name, p, draws = NULL) tes_method(name, labs[[name]], setNames(p, rt$id), draws)
+  if ("who_2of3" %in% names(rt)) {
+    ms$who_2of3 <- mk("who_2of3", call_to_p(rt$who_2of3))
+    ms$who_3of3 <- mk("who_3of3", call_to_p(rt$who_3of3))
+  }
+  if (any(!is.na(rt$lab_2of3))) ms$lab_2of3 <- mk("lab_2of3", call_to_p(rt$lab_2of3))
+  if (any(!is.na(rt$lab_3of3))) ms$lab_3of3 <- mk("lab_3of3", call_to_p(rt$lab_3of3))
+  if (!is.null(prep$malrebay)) ms$malrebay <- mk("malrebay", rt$malrebay_p, prep$malrebay$draws)
+  if (!is.null(prep$aster)) ms$aster <- mk("aster", rt$aster_p)
+  ms
+}
+
+#' Compute efficacy (primary and secondary outcomes) for all methods
+#' @export
+compute_efficacy <- function(prep, methods = build_methods(prep)) {
+  s <- prep$settings
+  prim <- efficacy_table(prep$who, methods, "any", s$early_day, s$ind, s$n_draws)
+  pm <- if (s$primary_method %in% names(methods)) methods[s$primary_method] else methods[1]
+  sec <- efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws)
+  list(primary = prim, secondary = sec)
+}
+
+#' Run the complete analysis
+#'
+#' @param run_malrebay,run_aster run the Bayesian / ASTER classifiers when
+#'   available and genotypes are present
+#' @return results object used by tables, plots, report and exports
+#' @export
+run_tes <- function(prep, run_malrebay = FALSE, run_aster = FALSE, verbose = FALSE) {
+  s <- prep$settings
+  if (!is.null(prep$geno) && any(prep$pairs$status == "paired")) {
+    if (run_malrebay && malrebay_available()) {
+      prep$malrebay <- run_malrebay(prep$pairs, prep$geno, prep$who, prep$markers, s$group, s$mcmc,
+                                    verbose = verbose)
+    }
+    if (run_aster && aster_available()) {
+      prep$aster <- run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group,
+                              s$pdet, s$aster_prior, s$aster_posterior)
+    }
+  }
+  finalize_tes(prep)
+}
+
+#' Compute efficacy and tables for a prepared object (after classifiers ran)
+#' @export
+finalize_tes <- function(prep) {
+  methods <- build_methods(prep)
+  prep$methods <- methods
+  prep$efficacy <- compute_efficacy(prep, methods)
+  prep$recurrences <- recurrence_table(prep)
+  prep$tables <- build_tables(prep)
+  class(prep) <- c("tes_results", "list")
+  prep
+}

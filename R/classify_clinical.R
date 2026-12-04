@@ -1,0 +1,114 @@
+# WHO clinical and parasitological classification (WHO 2009 methods).
+
+#' Visits in long format
+#'
+#' Scheduled visits without a recorded day take their nominal day when the
+#' visit has any result; unscheduled visits without a day are dropped.
+#' @export
+visits_long <- function(clin) {
+  vis <- tes_visits(.visit_ids(clin))
+  do.call(rbind, lapply(seq_len(nrow(vis)), function(j) {
+    v <- vis$visit[j]
+    d <- data.frame(
+      id = clin$id, visit = v, scheduled = vis$scheduled[j], nominal = vis$nominal[j],
+      day = clin[[paste0("day_", v)]],
+      parasitemia = clin[[paste0("parasitemia_", v)]],
+      fever = clin[[paste0("fever_", v)]],
+      danger = clin[[paste0("danger_", v)]],
+      hb = clin[[paste0("hb_", v)]],
+      stringsAsFactors = FALSE
+    )
+    has <- !is.na(d$parasitemia) | !is.na(d$fever)
+    if (vis$scheduled[j]) d$day[is.na(d$day) & has] <- vis$nominal[j]
+    d$event_day <- if (vis$scheduled[j]) vis$nominal[j] else d$day
+    d[!is.na(d$day) & (!is.na(d$parasitemia) | !is.na(d$fever)), , drop = FALSE]
+  }))
+}
+
+#' Classify patients according to WHO criteria
+#'
+#' Exclusion codes take precedence. Otherwise: ETF (days 1-3), then the
+#' earliest late failure (LCF: parasitaemia with fever or danger signs from
+#' day 4; LPF: parasitaemia without fever from day 7), then ACPR (negative
+#' slide on the last scheduled day), otherwise LFU. Failure days of scheduled
+#' visits are their nominal day; unscheduled visits use the recorded day.
+#'
+#' @param clin validated clinical data (internal keys)
+#' @param drugs drug table
+#' @return one row per patient with `who_class`, `failure_day`, `time`, ...
+#' @export
+classify_who <- function(clin, drugs = default_drugs()) {
+  vl <- visits_long(clin)
+  end_day <- drugs$follow_up_days[match(clin$drug, drugs$drug)]
+  out <- lapply(seq_len(nrow(clin)), function(i) {
+    id <- clin$id[i]; ed <- end_day[i]
+    v <- vl[vl$id == id, , drop = FALSE]
+    getp <- function(vis) { x <- v$parasitemia[v$visit == vis]; if (length(x)) x[1] else NA_real_ }
+    getf <- function(vis) { x <- v$fever[v$visit == vis]; length(x) > 0 && isTRUE(x[1] == 1) }
+    getd <- function(vis) { x <- v$danger[v$visit == vis]; length(x) > 0 && isTRUE(x[1] == 1) }
+    pos <- function(x) !is.na(x) & x > 0
+    p0 <- getp("d0"); p2 <- getp("d2"); p3 <- getp("d3")
+    last_visit <- if (nrow(v)) max(v$day, na.rm = TRUE) else 0
+    if (!is.finite(last_visit)) last_visit <- 0
+    excl <- clin$exclusion_code[i]
+
+    res <- list(who_class = NA_character_, failure_day = NA_real_, etf_reason = NA_character_)
+    if (!is.na(excl)) {
+      res$who_class <- excl
+    } else if (is.na(ed)) {
+      res$who_class <- "Unclassified"
+    } else {
+      # ETF
+      etf_days <- c()
+      reasons <- c()
+      if (pos(p2) && !is.na(p0) && p2 > p0) { etf_days <- c(etf_days, 2); reasons <- c(reasons, "D2 > D0") }
+      if (pos(p3) && getf("d3")) { etf_days <- c(etf_days, 3); reasons <- c(reasons, "D3 parasitaemia with fever") }
+      if (pos(p3) && !is.na(p0) && p3 >= 0.25 * p0) { etf_days <- c(etf_days, 3); reasons <- c(reasons, "D3 >= 25% of D0") }
+      for (vv in c("d1", "d2", "d3")) {
+        if (pos(getp(vv)) && getd(vv)) {
+          etf_days <- c(etf_days, as.numeric(sub("d", "", vv))); reasons <- c(reasons, "Danger signs D1-D3")
+        }
+      }
+      if (length(etf_days)) {
+        res$who_class <- "ETF"; res$failure_day <- min(etf_days)
+        res$etf_reason <- paste(unique(reasons), collapse = "; ")
+      } else {
+        late <- v[!is.na(v$event_day) & v$event_day <= ed & pos(v$parasitemia), , drop = FALSE]
+        if (nrow(late)) {
+          febrile <- (late$fever %in% 1) | (late$danger %in% 1)
+          lcf_days <- late$event_day[febrile & late$event_day >= 4]
+          lpf_days <- late$event_day[!febrile & late$event_day >= 7]
+          d_lcf <- if (length(lcf_days)) min(lcf_days) else Inf
+          d_lpf <- if (length(lpf_days)) min(lpf_days) else Inf
+          if (is.finite(d_lcf) && d_lcf <= d_lpf) {
+            res$who_class <- "LCF"; res$failure_day <- d_lcf
+          } else if (is.finite(d_lpf)) {
+            res$who_class <- "LPF"; res$failure_day <- d_lpf
+          }
+        }
+        if (is.na(res$who_class)) {
+          end_visit <- paste0("d", ed)
+          pend <- if (length(end_visit)) getp(end_visit) else NA
+          res$who_class <- if (!is.na(pend) && pend == 0) "ACPR" else "LFU"
+        }
+      }
+    }
+    time <- switch(res$who_class,
+                   ETF = , LCF = , LPF = res$failure_day,
+                   ACPR = ed,
+                   last_visit)
+    data.frame(id = id, end_day = ed, who_class = res$who_class,
+               failure_day = res$failure_day, last_visit_day = last_visit,
+               time = time, etf_reason = res$etf_reason,
+               p0 = p0, p2 = p2, p3 = p3, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, out)
+  out <- cbind(clin[, c("id", "site", "drug")], out[, -1])
+  out$arm <- paste(out$site, out$drug, sep = " - ")
+  out$who_class2 <- dplyr::case_when(
+    out$who_class == "ACPR" ~ "ACPR",
+    out$who_class == "ETF" ~ "ETF",
+    out$who_class %in% c("LCF", "LPF") ~ "LTF",
+    TRUE ~ "Censored")
+  out
+}

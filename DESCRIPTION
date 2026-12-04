@@ -1,0 +1,47 @@
+Package: TESefficacy
+Type: Package
+Title: Therapeutic Efficacy Study Analysis with Multiple Recurrence Classification Methods
+Version: 0.1.0
+Authors@R: c(
+    person("Andrés", "Aranda-Díaz", role = c("aut", "cre"),
+           email = "andres.aranda@isglobal.org"))
+Description: Shiny application and R functions to analyse antimalarial
+    therapeutic efficacy studies (TES). Classifies patients with WHO criteria,
+    classifies recurrences with the WHO 2/3 and 3/3 match-counting rules, the
+    Bayesian algorithm (MalReBay) and ASTER (asterTES), and estimates
+    uncorrected and PCR-corrected efficacy by per-protocol and Kaplan-Meier
+    analysis. Provides input templates in English and Portuguese and
+    downloadable reports.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends:
+    R (>= 4.3.0)
+Imports:
+    shiny,
+    bslib,
+    DT,
+    dplyr,
+    readxl,
+    openxlsx,
+    survival,
+    ggplot2,
+    flextable,
+    rmarkdown,
+    anthro,
+    anthroplus,
+    scales,
+    stats,
+    utils,
+    tools
+Suggests:
+    MalReBay,
+    asterTES,
+    dcifer,
+    cmdstanr,
+    testthat (>= 3.0.0)
+Remotes:
+    SwissTPH/MalReBay,
+    EPPIcenter/asterTES,
+    EPPIcenter/dcifer
+Config/testthat/edition: 3
+RoxygenNote: 7.3.1

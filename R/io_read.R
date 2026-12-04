@@ -1,0 +1,431 @@
+# Reading and validating input files.
+
+.msgs <- list(
+  missing_col   = c(en = "Required column missing: %s",
+                    pt = "Coluna obrigat\u00f3ria em falta: %s"),
+  dup_id        = c(en = "Duplicated patient code: %s",
+                    pt = "C\u00f3digo de paciente duplicado: %s"),
+  unknown_drug  = c(en = "Drug '%s' is not in the drug table",
+                    pt = "O f\u00e1rmaco '%s' n\u00e3o existe na tabela de f\u00e1rmacos"),
+  bad_sex       = c(en = "Sex '%s' is not F or M; set to missing",
+                    pt = "Sexo '%s' n\u00e3o \u00e9 F nem M; considerado em falta"),
+  bad_binary    = c(en = "Value '%s' should be 0 or 1; set to missing",
+                    pt = "O valor '%s' deve ser 0 ou 1; considerado em falta"),
+  bad_number    = c(en = "Value '%s' is not a number; set to missing",
+                    pt = "O valor '%s' n\u00e3o \u00e9 um n\u00famero; considerado em falta"),
+  negative      = c(en = "Negative value %s; set to missing",
+                    pt = "Valor negativo %s; considerado em falta"),
+  bad_excl      = c(en = "Exclusion code '%s' not recognised (use WTH, VIO, SPP, LFU or leave empty)",
+                    pt = "C\u00f3digo de exclus\u00e3o '%s' n\u00e3o reconhecido (use WTH, VIO, SPP, LFU ou deixe vazio)"),
+  unsched_noday = c(en = "Unscheduled visit %s has results but no day; the visit is ignored",
+                    pt = "A visita n\u00e3o programada %s tem resultados mas n\u00e3o tem dia; a visita \u00e9 ignorada"),
+  day_order     = c(en = "Visit days are not increasing (%s)",
+                    pt = "Os dias das visitas n\u00e3o s\u00e3o crescentes (%s)"),
+  no_end_visit  = c(en = "Drug %s has %s days of follow-up but there is no visit column %s; add the columns for that visit",
+                    pt = "O f\u00e1rmaco %s tem %s dias de seguimento mas n\u00e3o existe a coluna da visita %s; acrescente as colunas dessa visita"),
+  no_d0_para    = c(en = "No day 0 parasitaemia",
+                    pt = "Sem parasitemia no dia 0"),
+  unknown_lang  = c(en = "Could not recognise the column names (neither the English nor the Portuguese template)",
+                    pt = "N\u00e3o foi poss\u00edvel reconhecer os nomes das colunas (nem do modelo em ingl\u00eas nem em portugu\u00eas)"),
+  geno_unknown_id = c(en = "Genotyped patient %s is not in the clinical file",
+                      pt = "O paciente genotipado %s n\u00e3o existe no ficheiro cl\u00ednico"),
+  geno_dup      = c(en = "Duplicated sample (patient %s, day %s); the first one is used",
+                    pt = "Amostra duplicada (paciente %s, dia %s); usa-se a primeira"),
+  geno_no_d0    = c(en = "Patient %s has a recurrence sample but no day 0 sample",
+                    pt = "O paciente %s tem amostra da recorr\u00eancia mas n\u00e3o do dia 0"),
+  geno_bad_allele = c(en = "Allele '%s' in column %s is not a number (fragment-size marker); ignored. Declare the marker as 'exact' in the Markers sheet if alleles are categorical",
+                      pt = "O alelo '%s' na coluna %s n\u00e3o \u00e9 um n\u00famero (marcador de tamanho de fragmento); ignorado. Declare o marcador como 'exact' na folha Marcadores se os alelos forem categ\u00f3ricos"),
+  geno_exact_marker = c(en = "Marker %s has non-numeric alleles: treated as a categorical marker (exact matching, e.g. amplicon sequencing)",
+                        pt = "O marcador %s tem alelos n\u00e3o num\u00e9ricos: tratado como marcador categ\u00f3rico (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)"),
+  geno_unknown_marker = c(en = "Columns not recognised as markers (ignored): %s",
+                          pt = "Colunas n\u00e3o reconhecidas como marcadores (ignoradas): %s"),
+  conc_unknown_id = c(en = "Patient %s in the concentration file is not in the clinical file",
+                      pt = "O paciente %s do ficheiro de concentra\u00e7\u00f5es n\u00e3o existe no ficheiro cl\u00ednico")
+)
+
+.msg <- function(key, lang = "en", ...) {
+  tmpl <- .msgs[[key]][[if (lang %in% c("en", "pt")) lang else "en"]]
+  sprintf(tmpl, ...)
+}
+
+.new_issues <- function() {
+  data.frame(level = character(), file = character(), row = integer(), id = character(),
+             column = character(), message = character(), stringsAsFactors = FALSE)
+}
+
+.add_issue <- function(issues, level, file, row = NA_integer_, id = NA_character_,
+                       column = NA_character_, message) {
+  rbind(issues, data.frame(level = level, file = file, row = as.integer(row), id = as.character(id),
+                           column = as.character(column), message = message,
+                           stringsAsFactors = FALSE))
+}
+
+# Read the first data sheet of an xlsx (or a csv) as character columns.
+.read_any <- function(path, sheet = NULL) {
+  ext <- tolower(tools::file_ext(path))
+  if (ext %in% c("csv", "txt", "tsv")) {
+    sep <- if (ext == "tsv") "\t" else ","
+    df <- utils::read.csv(path, sep = sep, colClasses = "character", check.names = FALSE,
+                          na.strings = c("", "NA"), encoding = "UTF-8", strip.white = TRUE)
+  } else {
+    sheets <- readxl::excel_sheets(path)
+    if (is.null(sheet)) {
+      sheet <- if (any(sheets %in% c("Data", "Dados"))) sheets[sheets %in% c("Data", "Dados")][1] else sheets[1]
+    }
+    df <- as.data.frame(readxl::read_excel(path, sheet = sheet, col_types = "text",
+                                           na = c("", "NA")))
+  }
+  names(df) <- trimws(names(df))
+  df[] <- lapply(df, function(x) { x <- trimws(as.character(x)); x[x %in% c("", "NA", "N/A", "na")] <- NA; x })
+  df
+}
+
+# Detect template language from headers and rename to internal keys.
+.standardise_names <- function(df, dict) {
+  h <- tolower(names(df))
+  n_en <- sum(h %in% tolower(dict$en)); n_pt <- sum(h %in% tolower(dict$pt))
+  n_key <- sum(h %in% tolower(dict$key))
+  lang <- c("en", "pt", "key")[which.max(c(n_en, n_pt, n_key))]
+  if (max(n_en, n_pt, n_key) == 0) return(list(df = df, lang = NA_character_))
+  ref <- if (lang == "key") dict$key else dict[[lang]]
+  idx <- match(h, tolower(ref))
+  names(df)[!is.na(idx)] <- dict$key[idx[!is.na(idx)]]
+  list(df = df, lang = if (lang == "key") "en" else lang)
+}
+
+.num <- function(x) suppressWarnings(as.numeric(gsub(",", ".", x)))
+
+.as_date <- function(x) {
+  out <- rep(as.Date(NA), length(x))
+  num <- suppressWarnings(as.numeric(x))
+  is_serial <- !is.na(num) & num > 20000 & num < 80000
+  out[is_serial] <- as.Date(num[is_serial], origin = "1899-12-30")
+  rest <- !is_serial & !is.na(x)
+  if (any(rest)) {
+    for (fmt in c("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y")) {
+      p <- as.Date(x[rest], format = fmt)
+      fill <- is.na(out[rest]) & !is.na(p)
+      out[rest][fill] <- p[fill]
+    }
+  }
+  out
+}
+
+#' Read and validate the clinical file
+#'
+#' @param path xlsx or csv in the clinical template format (EN or PT headers)
+#' @param drugs drug table (see [default_drugs()])
+#' @param lang language for messages ("en"/"pt"); NULL = template language
+#' @return list(data, issues, lang)
+#' @export
+read_clinical <- function(path, drugs = default_drugs(), lang = NULL) {
+  raw <- .read_any(path)
+  clinical_from_df(raw, drugs = drugs, lang = lang, file = basename(path))
+}
+
+#' Standardise and validate a clinical data frame already in memory
+#' @export
+clinical_from_df <- function(raw, drugs = default_drugs(), lang = NULL, file = "clinical") {
+  # visits present in the file (any language): <variable>_d<day> or <variable>_u<n>
+  vv <- .clin_visit_vars()
+  pref <- unique(tolower(c(vv$var, vv$en, vv$pt)))
+  h <- tolower(names(raw))
+  m <- regmatches(h, regexec(paste0("^(", paste(pref, collapse = "|"), ")_([du][0-9]+)$"), h))
+  ids <- vapply(m, function(z) if (length(z) == 3) z[3] else NA_character_, character(1))
+  vis_ids <- tes_visits(c(default_visit_ids(), ids[!is.na(ids)]))$visit
+  dict <- clinical_dictionary(vis_ids)
+  st <- .standardise_names(raw, dict)
+  df <- st$df
+  mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
+  issues <- .new_issues()
+  if (is.na(st$lang)) {
+    issues <- .add_issue(issues, "error", file, message = .msg("unknown_lang", mlang))
+    return(list(data = NULL, issues = issues, lang = mlang))
+  }
+  req <- dict$key[dict$required]
+  miss <- setdiff(req, names(df))
+  for (m in miss) {
+    issues <- .add_issue(issues, "error", file, column = dict[[mlang]][dict$key == m],
+                         message = .msg("missing_col", mlang, dict[[mlang]][dict$key == m]))
+  }
+  if (length(miss)) return(list(data = NULL, issues = issues, lang = mlang))
+
+  # add absent optional columns
+  for (k in setdiff(dict$key, names(df))) df[[k]] <- NA_character_
+  df <- df[, c(dict$key, setdiff(names(df), dict$key)), drop = FALSE]
+  df <- df[!is.na(df$id), , drop = FALSE]
+  hdr <- function(k) dict[[mlang]][match(k, dict$key)]
+
+  # duplicates
+  dups <- unique(df$id[duplicated(df$id)])
+  for (d in dups) issues <- .add_issue(issues, "error", file, row = which(df$id == d)[2] + 1, id = d,
+                                       column = hdr("id"), message = .msg("dup_id", mlang, d))
+
+  # drugs
+  bad_drug <- which(!df$drug %in% drugs$drug)
+  for (i in bad_drug) issues <- .add_issue(issues, "error", file, i + 1, df$id[i], hdr("drug"),
+                                           .msg("unknown_drug", mlang, df$drug[i]))
+
+  # sex
+  sx <- toupper(substr(df$sex, 1, 1))
+  sx[sx %in% c("H")] <- "M"   # homem
+  bad_sex <- which(!is.na(df$sex) & !sx %in% c("F", "M"))
+  for (i in bad_sex) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr("sex"),
+                                          .msg("bad_sex", mlang, df$sex[i]))
+  sx[!sx %in% c("F", "M")] <- NA
+  df$sex <- sx
+
+  # exclusion codes
+  ex <- toupper(df$exclusion_code)
+  bad_ex <- which(!is.na(ex) & !ex %in% tes_exclusion_codes()$code)
+  for (i in bad_ex) issues <- .add_issue(issues, "error", file, i + 1, df$id[i], hdr("exclusion_code"),
+                                         .msg("bad_excl", mlang, df$exclusion_code[i]))
+  df$exclusion_code <- ex
+
+  # numeric columns
+  num_keys <- dict$key[dict$type == "numeric"]
+  for (k in num_keys) {
+    x <- df[[k]]
+    v <- .num(x)
+    bad <- which(!is.na(x) & is.na(v))
+    for (i in bad) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr(k),
+                                        .msg("bad_number", mlang, x[i]))
+    neg <- which(!is.na(v) & v < 0)
+    for (i in neg) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr(k),
+                                        .msg("negative", mlang, v[i]))
+    v[!is.na(v) & v < 0] <- NA
+    df[[k]] <- v
+  }
+  # binary columns
+  for (k in dict$key[dict$var %in% c("fever", "danger")]) {
+    v <- df[[k]]
+    bad <- which(!is.na(v) & !v %in% c(0, 1))
+    for (i in bad) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr(k),
+                                        .msg("bad_binary", mlang, v[i]))
+    v[!v %in% c(0, 1)] <- NA
+    df[[k]] <- v
+  }
+  df$enrol_date <- .as_date(df$enrol_date)
+
+  # derive fever from temperature when fever missing
+  vis <- tes_visits(vis_ids)
+  for (v in vis$visit) {
+    f <- paste0("fever_", v); t <- paste0("temperature_", v)
+    fill <- is.na(df[[f]]) & !is.na(df[[t]])
+    df[[f]][fill] <- as.numeric(df[[t]][fill] >= 37.5)
+  }
+
+  # unscheduled visits with results but no day
+  for (v in vis$visit[!vis$scheduled]) {
+    has <- !is.na(df[[paste0("parasitemia_", v)]]) | !is.na(df[[paste0("fever_", v)]])
+    noday <- which(has & is.na(df[[paste0("day_", v)]]))
+    for (i in noday) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr(paste0("day_", v)),
+                                          .msg("unsched_noday", mlang, v))
+  }
+  # day order on scheduled visits
+  sch <- vis$visit[vis$scheduled]
+  dm <- as.matrix(df[, paste0("day_", sch)])
+  for (i in seq_len(nrow(dm))) {
+    d <- dm[i, ]; d <- d[!is.na(d)]
+    if (length(d) > 1 && any(diff(d) <= 0)) {
+      issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], NA,
+                           .msg("day_order", mlang, paste(d, collapse = ", ")))
+    }
+  }
+  # every drug's last day of follow-up must be a scheduled visit
+  for (d in intersect(unique(df$drug), drugs$drug)) {
+    fu <- drugs$follow_up_days[drugs$drug == d]
+    if (!paste0("d", fu) %in% sch) {
+      issues <- .add_issue(issues, "error", file, NA, NA, paste0("parasitemia_d", fu),
+                           .msg("no_end_visit", mlang, d, fu, paste0("d", fu)))
+    }
+  }
+  no_d0 <- which(is.na(df$parasitemia_d0))
+  for (i in no_d0) issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], hdr("parasitemia_d0"),
+                                        .msg("no_d0_para", mlang))
+
+  list(data = df, issues = issues, lang = mlang)
+}
+
+#' Read and validate the genotyping file
+#'
+#' @param path xlsx/csv in the genotype template format
+#' @param markers marker table (see [default_markers()])
+#' @param clinical_ids optional vector of valid patient codes
+#' @return list(samples, alleles, issues, lang)
+#' @export
+read_genotypes <- function(path, markers = default_markers(), clinical_ids = NULL, lang = NULL) {
+  raw <- .read_any(path)
+  markers <- merge_markers(markers, read_markers_sheet(path))
+  genotypes_from_df(raw, markers, clinical_ids, lang, file = basename(path))
+}
+
+#' Read the optional Markers sheet of a genotype workbook
+#'
+#' Columns: marker, locus, binning_method ("msp_glurp", "microsatellite" or
+#' "exact"), tolerance_bp. Returns NULL if there is no such sheet.
+#' @export
+read_markers_sheet <- function(path) {
+  if (!tolower(tools::file_ext(path)) %in% c("xlsx", "xls")) return(NULL)
+  sh <- readxl::excel_sheets(path)
+  sh <- sh[tolower(sh) %in% c("markers", "marcadores")]
+  if (!length(sh)) return(NULL)
+  m <- as.data.frame(readxl::read_excel(path, sheet = sh[1], col_types = "text"))
+  names(m) <- tolower(trimws(names(m)))
+  names(m)[names(m) %in% c("marcador")] <- "marker"
+  names(m)[names(m) %in% c("loco")] <- "locus"
+  names(m)[names(m) %in% c("metodo", "metodo_binning")] <- "binning_method"
+  names(m)[names(m) %in% c("tolerancia_pb", "tolerance")] <- "tolerance_bp"
+  if (!"marker" %in% names(m)) return(NULL)
+  m$marker <- trimws(m$marker)
+  if (!"locus" %in% names(m)) m$locus <- m$marker
+  if (!"binning_method" %in% names(m)) m$binning_method <- "exact"
+  if (!"tolerance_bp" %in% names(m)) m$tolerance_bp <- NA
+  m$locus[is.na(m$locus)] <- m$marker[is.na(m$locus)]
+  m$binning_method <- tolower(trimws(m$binning_method))
+  m$tolerance_bp <- .num(m$tolerance_bp)
+  m <- m[!is.na(m$marker), c("marker", "locus", "binning_method", "tolerance_bp")]
+  m
+}
+
+#' Combine marker tables (rows of `extra` replace rows of `base` with the same marker)
+#' @export
+merge_markers <- function(base, extra) {
+  if (is.null(extra) || !nrow(extra)) return(base)
+  rbind(base[!toupper(base$marker) %in% toupper(extra$marker), ], extra)
+}
+
+#' Standardise and validate a genotype data frame already in memory
+#' @export
+genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = NULL,
+                              lang = NULL, file = "genotypes") {
+  dict <- genotype_dictionary()
+  st <- .standardise_names(raw, dict)
+  df <- st$df
+  mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
+  issues <- .new_issues()
+  for (m in setdiff(dict$key[dict$required], names(df))) {
+    issues <- .add_issue(issues, "error", file, column = m, message = .msg("missing_col", mlang, m))
+  }
+  if (any(issues$level == "error")) return(list(samples = NULL, alleles = NULL, issues = issues, lang = mlang))
+  for (k in setdiff(dict$key, names(df))) df[[k]] <- NA_character_
+  df <- df[!is.na(df$id), , drop = FALSE]
+  df$day <- .num(df$day)
+  df$pcr_density <- .num(df$pcr_density)
+  norm_call <- function(x) {
+    x <- toupper(trimws(x))
+    dplyr::case_when(x %in% c("R", "REC", "RECRUDESCENCE", "RECRUDESCENCIA", "RECRUDESC\u00caNCIA") ~ "R",
+                     x %in% c("NI", "NEW", "NEW INFECTION", "NOVA INFEC\u00c7\u00c3O", "NOVA INFECCAO", "REINFECTION") ~ "NI",
+                     x %in% c("IND", "INDETERMINATE", "INDETERMINED", "INDETERMINADO", "UNK") ~ "IND",
+                     TRUE ~ NA_character_)
+  }
+  df$lab_2of3 <- norm_call(df$lab_2of3)
+  df$lab_3of3 <- norm_call(df$lab_3of3)
+
+  # duplicates
+  key <- paste(df$id, df$day)
+  for (k in unique(key[duplicated(key)])) {
+    i <- which(key == k)[2]
+    issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], NA, .msg("geno_dup", mlang, df$id[i], df$day[i]))
+  }
+  df <- df[!duplicated(key), , drop = FALSE]
+
+  # allele columns: <marker>_<n> or <marker>_allele_<n>
+  acols <- setdiff(names(df), dict$key)
+  pat <- "(_allele)?_[0-9]+$"
+  base <- sub(pat, "", acols)
+  is_allele_col <- grepl(pat, acols)
+  # markers not in the marker table: categorical (non-numeric) alleles are
+  # added as "exact" markers; numeric ones need a Markers sheet (tolerance)
+  for (b in setdiff(unique(base[is_allele_col]), markers$marker[toupper(markers$marker) %in% toupper(base)])) {
+    if (toupper(b) %in% toupper(markers$marker)) next
+    vals <- unlist(df[, acols[base == b], drop = FALSE]); vals <- vals[!is.na(vals)]
+    if (length(vals) && any(is.na(.num(vals)))) {
+      markers <- rbind(markers, data.frame(marker = b, locus = b, binning_method = "exact", tolerance_bp = NA))
+      issues <- .add_issue(issues, "info", file, column = b, message = .msg("geno_exact_marker", mlang, b))
+    }
+  }
+  mk_upper <- toupper(markers$marker)
+  is_marker <- is_allele_col & toupper(base) %in% mk_upper
+  if (any(!is_marker)) {
+    issues <- .add_issue(issues, "warning", file, message = .msg("geno_unknown_marker", mlang,
+                                                                  paste(acols[!is_marker], collapse = ", ")))
+  }
+  acols <- acols[is_marker]
+  long <- do.call(rbind, lapply(acols, function(cn) {
+    data.frame(id = df$id, day = df$day, column = cn,
+               marker = markers$marker[match(toupper(sub(pat, "", cn)), mk_upper)],
+               value = df[[cn]], stringsAsFactors = FALSE)
+  }))
+  if (is.null(long)) long <- data.frame(id = character(), day = numeric(), column = character(),
+                                        marker = character(), value = character())
+  long <- long[!is.na(long$value), , drop = FALSE]
+  long$method <- markers$binning_method[match(long$marker, markers$marker)]
+  exact <- long$method %in% "exact"
+  long$size <- ifelse(exact, NA_real_, .num(long$value))
+  long$allele <- ifelse(exact, trimws(long$value), as.character(long$size))
+  bad <- which(!exact & is.na(long$size))
+  for (i in bad) issues <- .add_issue(issues, "warning", file, NA, long$id[i], long$column[i],
+                                      .msg("geno_bad_allele", mlang, long$value[i], long$column[i]))
+  long <- long[exact | (!is.na(long$size) & long$size > 0), , drop = FALSE]
+  long$locus <- markers$locus[match(long$marker, markers$marker)]
+  long <- unique(long[, c("id", "day", "marker", "locus", "allele", "size")])
+
+  samples <- df[, c("id", "day", "pcr_density", "lab_2of3", "lab_3of3")]
+  samples$n_alleles <- vapply(seq_len(nrow(samples)), function(i)
+    sum(long$id == samples$id[i] & long$day == samples$day[i]), integer(1))
+
+  if (!is.null(clinical_ids)) {
+    for (u in setdiff(unique(samples$id), clinical_ids)) {
+      issues <- .add_issue(issues, "warning", file, NA, u, NA, .msg("geno_unknown_id", mlang, u))
+    }
+  }
+  rec_ids <- unique(samples$id[samples$day > 0])
+  for (u in setdiff(rec_ids, samples$id[samples$day == 0])) {
+    issues <- .add_issue(issues, "warning", file, NA, u, NA, .msg("geno_no_d0", mlang, u))
+  }
+  list(samples = samples, alleles = long, markers = markers, issues = issues, lang = mlang)
+}
+
+#' Read the day 7 drug concentration file
+#' @export
+read_concentration <- function(path, clinical_ids = NULL, lang = NULL) {
+  concentration_from_df(.read_any(path), clinical_ids, lang, file = basename(path))
+}
+
+#' Standardise and validate a concentration data frame already in memory
+#' @export
+concentration_from_df <- function(raw, clinical_ids = NULL, lang = NULL, file = "concentration") {
+  dict <- concentration_dictionary()
+  st <- .standardise_names(raw, dict)
+  df <- st$df
+  mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
+  issues <- .new_issues()
+  for (m in setdiff(dict$key[dict$required], names(df))) {
+    issues <- .add_issue(issues, "error", file, column = m, message = .msg("missing_col", mlang, m))
+  }
+  if (nrow(issues)) return(list(data = NULL, issues = issues, lang = mlang))
+  if (!"blq" %in% names(df)) df$blq <- NA
+  df <- data.frame(id = df$id, d7_conc = .num(df$d7_conc),
+                   blq = toupper(df$blq) %in% c("TRUE", "1", "YES", "SIM", "T", "VERDADEIRO"),
+                   stringsAsFactors = FALSE)
+  df <- df[!is.na(df$id) & !is.na(df$d7_conc), ]
+  if (!is.null(clinical_ids)) {
+    for (u in setdiff(df$id, clinical_ids)) issues <- .add_issue(issues, "warning", file, NA, u, NA,
+                                                                 .msg("conc_unknown_id", mlang, u))
+  }
+  list(data = df, issues = issues, lang = mlang)
+}
+
+#' Read a drug table (template "drugs"); returns list(drugs, bands)
+#' @export
+read_drugs <- function(path) {
+  sheets <- readxl::excel_sheets(path)
+  d <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% c("Data", "Dados")][1]))
+  b <- as.data.frame(readxl::read_excel(path, sheet = sheets[sheets %in% c("Dosing_bands", "Faixas_dose")][1]))
+  d$follow_up_days <- as.numeric(d$follow_up_days)
+  d$doses_per_day <- as.numeric(d$doses_per_day)
+  b$min_kg <- as.numeric(b$min_kg); b$max_kg <- as.numeric(b$max_kg)
+  b$mg_per_dose <- as.numeric(b$mg_per_dose)
+  list(drugs = d, bands = b)
+}

@@ -1,0 +1,140 @@
+---
+title: "`r params$title`"
+date: "`r format(Sys.time(), '%d %B %Y')`"
+params:
+  res_path: ""
+  title: "Therapeutic efficacy study: results"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.width = 7.5, fig.height = 4.8, dpi = 150)
+library(TESefficacy)
+res <- readRDS(params$res_path)
+arms <- arm_order(res$who, res$drugs)
+is_docx <- knitr::pandoc_to("docx")
+show <- function(id) if (!is.null(res$tables[[id]])) tes_flextable(res$tables[[id]], arms, width = if (is_docx) 6.5 else NULL)
+s <- res$settings
+lab <- method_labels(res)
+n_methods <- length(res$methods)
+```
+
+# Summary
+
+This report includes `r nrow(res$who)` participants in `r nrow(arms)` study arms (`r paste(unique(arms$site), collapse = ", ")`). Outcomes were classified according to WHO criteria from the visit data. Late treatment failures from day `r s$early_day` onwards were classified as recrudescence or new infection with `r if (n_methods) paste(vapply(res$methods, function(m) m$label, character(1)), collapse = "; ") else "no method (no genotyping data)"`.
+
+```{r issues, results = "asis"}
+if (nrow(res$issues)) {
+  cat("Data checks: ", sum(res$issues$level == "error"), " error(s) and ", sum(res$issues$level == "warning"),
+      " warning(s); see the data_issues sheet of the Excel export.\n\n", sep = "")
+}
+```
+
+# Participants
+
+```{r t1}
+show("t1")
+```
+
+```{r t2}
+show("t2")
+```
+
+# Early parasitological response
+
+```{r t3}
+show("t3")
+```
+
+# Outcomes
+
+Early treatment failure (ETF): parasitaemia on day 2 higher than on day 0; parasitaemia on day 3 with fever; parasitaemia on day 3 >= 25% of day 0; or danger signs or severe malaria on days 1–3 with parasitaemia. Late clinical failure (LCF): parasitaemia with fever (or danger signs) from day 4 in patients without ETF. Late parasitological failure (LPF): parasitaemia without fever from day 7 in patients without ETF or LCF. ACPR: no parasitaemia on the last day of follow-up without previous failure.
+
+```{r t4}
+show("t4")
+```
+
+```{r t4b}
+show("t4b")
+```
+
+# Efficacy
+
+## Per-protocol analysis
+
+```{r t5}
+show("t5")
+```
+
+## Kaplan-Meier analysis
+
+```{r t6}
+show("t6")
+```
+
+```{r forest, fig.height = 6}
+if (n_methods) plot_forest(res, "KM")
+```
+
+## Secondary outcome: clinical failure
+
+```{r t7}
+show("t7")
+```
+
+# Recurrence classification
+
+`r if (n_methods) paste0("Match counting: per-locus comparison of day 0 and recurrence alleles (msp1 and msp2 families pooled per locus; alleles of the same family within the marker tolerance are considered identical). ", lab[["who_2of3"]], ": recrudescence when enough loci share an allele; ", lab[["who_3of3"]], ": recrudescence only when all loci share an allele.") else ""`
+`r if (!is.null(res$malrebay)) "Bayesian classification: MalReBay (Stan implementation of the Plucinski et al. algorithm), allele frequencies estimated per group." else ""`
+`r if (!is.null(res$aster)) "ASTER: asterTES with COI, allele frequencies and background relatedness from dcifer, detection probability from parasite density, and an empirical-Bayes prior per arm." else ""`
+
+```{r t8}
+show("t8")
+```
+
+```{r t9}
+show("t9")
+```
+
+```{r probs, fig.height = 8}
+if (n_methods) plot_probabilities(res)
+```
+
+```{r conc-head, results = "asis"}
+if (!is.null(res$tables$t10a)) cat("# Day 7", s$conc_name, "\n\n")
+```
+
+```{r t10a}
+show("t10a")
+```
+
+```{r t10b}
+show("t10b")
+```
+
+```{r t10c}
+show("t10c")
+```
+
+```{r t10d}
+show("t10d")
+```
+
+```{r concfig, fig.height = 4}
+if (!is.null(res$tables$t10a)) plot_concentration(res, "outcome")
+```
+
+# Annex: Kaplan-Meier curves
+
+```{r km-unc}
+plot_km(res, "uncorrected")
+```
+
+```{r km-methods, results = "asis", fig.height = 4.8}
+for (m in names(res$methods)) print(plot_km(res, m))
+```
+
+# Annex: settings
+
+```{r settings}
+flextable::autofit(flextable::fontsize(flextable::flextable(settings_table(res)), size = 8, part = "all"))
+```
