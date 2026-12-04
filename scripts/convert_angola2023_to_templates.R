@@ -9,7 +9,8 @@
 #   malariae written in "Outra Especie"); no reason and incomplete follow-up -> LFU; no
 #   reason and complete follow-up -> not excluded.
 # - Negative slides recorded only in "Outra Especie" -> parasitaemia 0.
-# - Only the last-day slide missing and Classification "Completou o estudo" -> ACPR.
+# - Last-day slide missing (others present, except day 1) and Classification
+#   "Completou o estudo" -> ACPR.
 # - Patient codes "BD2391" -> "BD23-091".
 
 library(TESefficacy)
@@ -65,14 +66,14 @@ for (v in names(visits)) {
   clin[[paste0("hb_", v)]] <- num(getcol(paste("Hemoglobina", sfx)))
 }
 
-# only the last-day slide missing (all earlier scheduled slides present) and the site's
+# last-day slide missing (earlier scheduled slides present, except day 1) and the site's
 # Classification is "Completou o estudo" -> last-day slide taken as negative (ACPR,
 # unless the visit data show a failure)
 end_day0 <- default_drugs()$follow_up_days[match(clin$drug, default_drugs()$drug)]
 sched0 <- c(d0 = 0, d1 = 1, d2 = 2, d3 = 3, d7 = 7, d14 = 14, d21 = 21, d28 = 28, d35 = 35, d42 = 42)
 acpr_site <- sapply(seq_len(nrow(clin)), function(i) {
   if (is.na(end_day0[i]) || !grepl("^Completou", raw$Classification[i])) return(FALSE)
-  before <- paste0("parasitemia_", names(sched0)[sched0 < end_day0[i]])
+  before <- paste0("parasitemia_", setdiff(names(sched0)[sched0 < end_day0[i]], "d1"))   # day 1 not required
   is.na(clin[i, paste0("parasitemia_d", end_day0[i])]) && all(!is.na(unlist(clin[i, before])))
 })
 clin$id[acpr_site]
