@@ -33,14 +33,19 @@ arm_order <- function(who, drugs = default_drugs()) {
 
 .tab <- function(id, title, data, footnote = NULL) list(id = id, title = title, data = data, footnote = footnote)
 
+.month_year <- function(d, lang = "en") {
+  ab <- if (identical(lang, "pt")) c("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez") else month.abb
+  paste(ab[as.integer(format(d, "%m"))], format(d, "%Y"))
+}
+
 # ---- Table 1: participant flow ------------------------------------------------
 .t1 <- function(prep, arms) {
   w <- prep$who; c0 <- prep$clin
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     x <- w[w$arm == a, ]; n <- nrow(x)
     dts <- c0$enrol_date[c0$id %in% x$id]
-    per <- if (all(is.na(dts))) "\u2013" else paste0(format(min(dts, na.rm = TRUE), "%b %Y"), "\u2013",
-                                                format(max(dts, na.rm = TRUE), "%b %Y"))
+    per <- if (all(is.na(dts))) "\u2013" else paste0(.month_year(min(dts, na.rm = TRUE), prep$settings$output_lang), "\u2013",
+                                                .month_year(max(dts, na.rm = TRUE), prep$settings$output_lang))
     data.frame(arm = a,
                row = c("Enrolled", "Reached a WHO outcome (ACPR, ETF, LCF, LPF)", "Lost to follow-up",
                        "Withdrawal of consent", "Protocol violation", "Non-falciparum species", "Enrolment period"),
@@ -197,10 +202,16 @@ arm_order <- function(who, drugs = default_drugs()) {
       data.frame(arm = r$arm, group = r$group, row = c("N", "Failures", "Efficacy % (95% CI)"),
                  value = c(nfmt(r$n), nfmt(r$failures), .pct_ci(r$est, r$lower, r$upper)))
     } else {
-      data.frame(arm = r$arm, group = r$group,
-                 row = c("N", "ACPR", "Failures", "Censored", "KM efficacy % (95% CI)"),
-                 value = c(nfmt(r$n), .fi(r$acpr), nfmt(r$failures), nfmt(r$excluded_or_censored),
-                           .pct_ci(r$est, r$lower, r$upper)))
+      rows <- c("N", "ACPR", "Failures", "Censored: new infection",
+                if (any(e$cens_lpf > 0)) "Censored: LPF",
+                if (any(e$cens_ind > 0)) "Censored: indeterminate",
+                "Censored: lost to follow-up or excluded", "KM efficacy % (95% CI)")
+      vals <- c(N = nfmt(r$n), ACPR = .fi(r$acpr), Failures = nfmt(r$failures),
+                "Censored: new infection" = nfmt(r$cens_new), "Censored: LPF" = nfmt(r$cens_lpf),
+                "Censored: indeterminate" = nfmt(r$cens_ind),
+                "Censored: lost to follow-up or excluded" = nfmt(r$cens_other),
+                "KM efficacy % (95% CI)" = .pct_ci(r$est, r$lower, r$upper))
+      data.frame(arm = r$arm, group = r$group, row = rows, value = unname(vals[rows]))
     }
   }))
   long$group <- factor(long$group, levels = lvls)
@@ -226,7 +237,7 @@ arm_order <- function(who, drugs = default_drugs()) {
 .t7 <- function(prep, arms) {
   e <- prep$efficacy$secondary
   pp <- .eff_tab(e, "PP", arms); km <- .eff_tab(e, "KM", arms)
-  pp$group <- paste("Per protocol,", tolower(pp$group)); km$group <- paste("Kaplan-Meier,", tolower(km$group))
+  pp$group <- paste0("Per protocol: ", pp$group); km$group <- paste0("Kaplan-Meier: ", km$group)
   .tab("t7", "Table 7. Secondary outcome: efficacy against clinical failure (ETF and LCF)", rbind(pp, km),
        c("Secondary outcome: only ETF and LCF are failures. LPF patients are excluded from the per-protocol analysis and censored on the day of recurrence in the Kaplan-Meier analysis.",
          .eff_footnote(prep)[1]))
@@ -291,7 +302,8 @@ build_tables <- function(prep) {
                t4b = .t4b(prep, arms), t5 = .t5(prep, arms), t6 = .t6(prep, arms), t7 = .t7(prep, arms),
                t8 = .t8(prep), t9 = .t9(prep))
   if (!is.null(prep$conc) && nrow(prep$conc)) tabs <- c(tabs, concentration_tables(prep))
-  tabs[!vapply(tabs, is.null, logical(1))]
+  tabs <- tabs[!vapply(tabs, is.null, logical(1))]
+  lapply(tabs, .tr_table, lang = prep$settings$output_lang)
 }
 
 #' Convert a table to a flextable

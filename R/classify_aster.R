@@ -42,21 +42,32 @@ default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0
 #'
 #' COI (second-highest allele count, `dcifer::getCOI`), allele frequencies and
 #' background relatedness are estimated from day 0 samples within each group
-#' (site or pooled). Detection probability depends on parasite density (qPCR
+#' (site, arm or pooled). When a group has fewer than `min_d0` day 0 samples
+#' (`add_new = "auto"`) or always (`"always"`), recurrence samples that are
+#' clear new infections by match counting (no shared allele at any scored
+#' locus, >= 2 loci scored) are added, as independent infections. Detection probability depends on parasite density (qPCR
 #' if available, otherwise microscopy on the sample day). The failure-rate
 #' prior is estimated per arm (empirical Bayes in `asterKM`).
 #' @param posterior "empirical" (empirical Bayes prior) or "user" (fixed `pprior`)
 #' @return list(prob = data.frame(id, p_rec, logA0, logA1, ppost_user, ppost_empB), params)
 #' @export
-run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c("site", "pooled"),
-                      pdet = default_pdet(), pprior = 0.5, posterior = c("empirical", "user")) {
-  group <- match.arg(group); posterior <- match.arg(posterior)
+run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c("site", "arm", "pooled"),
+                      pdet = default_pdet(), pprior = 0.5, posterior = c("empirical", "user"),
+                      match = NULL, add_new = c("auto", "always", "never"), min_d0 = 30) {
+  group <- match.arg(group); posterior <- match.arg(posterior); add_new <- match.arg(add_new)
+  # clear new infections (independent of ASTER): every scored locus without a
+  # shared allele, with at least two loci scored (one if the panel has one locus)
+  clear_new <- character()
+  if (!is.null(match) && nrow(match)) {
+    L <- length(attr(match, "loci"))
+    clear_new <- match$id[match$n_match == 0 & match$n_scored >= min(2, L)]
+  }
   if (!aster_available()) stop("asterTES or dcifer is not available.")
   pp <- pairs[pairs$status == "paired", , drop = FALSE]
   if (!nrow(pp)) stop("No paired recurrences to classify.")
   smp <- geno$samples
   al <- .bin_alleles(geno$alleles, markers)
-  grp_of <- setNames(if (group == "site") who$site else rep("All", nrow(who)), who$id)
+  grp_of <- setNames(switch(group, site = who$site, arm = who$arm, pooled = rep("All", nrow(who))), who$id)
   vl <- visits_long(clin)
 
   results <- list(); params <- list()
@@ -75,7 +86,12 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     nloc <- length(unique(dfgen$locus))
     coi <- dcifer::getCOI(dsmp, lrank = min(2, nloc))   # second-highest allele count (highest if one locus)
     coi[is.na(coi) | coi < 1] <- 1
-    is0 <- sg$day == 0
+    is_d0 <- sg$day == 0
+    # recurrence samples of clear new infections are independent infections:
+    # add them to the allele-frequency sample when day 0 samples are few
+    use_new <- add_new == "always" || (add_new == "auto" && sum(is_d0) < min_d0)
+    is_new <- if (use_new) sg$day > 0 & sg$id %in% clear_new else rep(FALSE, nrow(sg))
+    is0 <- is_d0 | is_new
     afreq <- dcifer::calcAfreq(dsmp[is0], coi[is0], tol = 1e-5)
     upd <- dcifer::matchAfreq(dsmp, afreq, minfreq = 1 / sum(coi) / 10)
     dsmp <- upd$dsmp; afreq <- upd$afreq
@@ -91,7 +107,7 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     micro <- vl$parasitemia[match(paste(sg$id, sg$day), paste(vl$id, vl$day))]
     dens[is.na(dens)] <- micro[is.na(dens)]
     sg$pdet <- .pdet_from_density(dens, pdet)
-    params[[g]] <- list(n_day0 = sum(is0), n_loci = nloc, rbg = rbg, rbg_estimated = rbg_estimated,
+    params[[g]] <- list(n_day0 = sum(is_d0), n_new_infections_added = sum(is_new), n_loci = nloc, rbg = rbg, rbg_estimated = rbg_estimated,
                         mean_coi_day0 = mean(coi[is0]))
 
     # failure-rate prior per arm

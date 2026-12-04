@@ -33,13 +33,13 @@ malrebay_available <- function() {
 #' @param pairs output of [recurrence_pairs()]
 #' @param geno output of [read_genotypes()]
 #' @param who output of [classify_who()] (for sites of non-recurrent day 0 samples)
-#' @param group "site" (allele frequencies estimated per site) or "pooled"
+#' @param group allele frequencies estimated per "site", per "arm" (e.g. arms run in different years) or "pooled"
 #' @param mcmc list(n_chains, iter, burn_in_frac, random_seed, adapt_delta)
 #' @param max_draws maximum number of posterior draws kept per patient
 #' @return list(prob = data.frame(id, p_rec), draws = matrix (patients x draws),
 #'   convergence, comparison, log)
 #' @export
-run_malrebay <- function(pairs, geno, who, markers = geno$markers, group = c("site", "pooled"),
+run_malrebay <- function(pairs, geno, who, markers = geno$markers, group = c("site", "arm", "pooled"),
                          mcmc = list(n_chains = 3, iter = 1000, burn_in_frac = 0.25,
                                      random_seed = 42, adapt_delta = 0.85),
                          max_draws = 1000, verbose = FALSE) {
@@ -48,7 +48,7 @@ run_malrebay <- function(pairs, geno, who, markers = geno$markers, group = c("si
   pp <- pairs[pairs$status == "paired", , drop = FALSE]
   if (!nrow(pp)) stop("No paired recurrences to classify.")
   smp <- geno$samples; al <- geno$alleles
-  site_of <- setNames(if (group == "site") who$site else rep("All", nrow(who)), who$id)
+  site_of <- setNames(switch(group, site = who$site, arm = who$arm, pooled = rep("All", nrow(who))), who$id)
   # recurrent patients: day 0 + recurrence sample used in the pair
   rec_smp <- do.call(rbind, lapply(seq_len(nrow(pp)), function(i)
     smp[smp$id == pp$id[i] & smp$day %in% c(0, pp$rec_day[i]), ]))

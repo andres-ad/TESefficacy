@@ -4,12 +4,7 @@
 \alias{render_report}
 \title{Render the analysis report}
 \usage{
-render_report(
-  res,
-  path,
-  format = c("html", "docx"),
-  title = "Therapeutic efficacy study: results"
-)
+render_report(res, path, format = c("html", "docx"), title = NULL)
 }
 \arguments{
 \item{format}{"html" or "docx"}

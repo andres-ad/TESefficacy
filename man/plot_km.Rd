@@ -4,7 +4,7 @@
 \alias{plot_km}
 \title{Kaplan-Meier curves by drug (sites as colours) for one method}
 \usage{
-plot_km(res, method = "uncorrected", outcome = "any")
+plot_km(res, method = "uncorrected", outcome = "any", risk_table = TRUE)
 }
 \arguments{
 \item{method}{"uncorrected" or a method name in `res$methods`}

@@ -42,10 +42,10 @@ run_app(launch.browser = TRUE)
 ```
 
 1. **Data**: download a template (English or Portuguese), fill it in and upload it. Errors and warnings are listed with file, row, patient and column. *Load simulated example* loads a fictitious study to explore the app (also `?example=1` in the URL).
-2. **Settings**: early-failure day, handling of indeterminate recurrences, allele tolerance, allele frequencies per site or pooled, MCMC and ASTER parameters, plausibility limits, drug concentration analysis.
-3. **Recurrences**: run MalReBay and ASTER; per-patient classification by every method, concordance, posterior probabilities, MCMC convergence.
-4. **Results**: tables, efficacy by method (forest plot), Kaplan-Meier curves, drug concentration.
-5. **Download**: report (HTML, Word), tables (Excel), figures, patient-level results.
+2. **Settings**: output language (English or Portuguese), early-failure day, handling of indeterminate recurrences, allele tolerance, allele frequencies per site, per arm or pooled, MCMC and ASTER parameters, plausibility limits (with an outlier summary to help choose them), drug concentration analysis.
+3. **Recurrences**: run MalReBay and ASTER; per-patient classification by every method, concordance, posterior probabilities, MCMC convergence, ASTER parameters. A warning appears when MalReBay or asterTES have newer versions on GitHub.
+4. **Results**: tables (each downloadable as Excel or Word), efficacy by method (forest plot), Kaplan-Meier curves with number at risk, drug concentration and failure models (figures downloadable as PDF or PNG).
+5. **Download**: report (HTML, Word), all tables (formatted Excel, Word), all figures (PDF and PNG), patient-level results.
 
 The same analysis can be run without the app: see [`scripts/run_analysis.R`](scripts/run_analysis.R) (to be run line by line).
 
@@ -55,11 +55,15 @@ The same analysis can be run without the app: see [`scripts/run_analysis.R`](scr
 
 **Match counting.** Markers of the same locus are pooled (e.g. msp1 families K1, MAD20, RO33; msp2 families FC27, IC/3D7). Fragment-size markers: two alleles match when they belong to the same marker (family) and differ by no more than its tolerance (default: MalReBay repeat lengths, 2 bp for msp1/msp2/glurp, 3 bp for microsatellites). Categorical markers (`binning_method = exact`, e.g. amplicon haplotypes): identical allele identifiers. A locus is scored when both samples have at least one allele. With L loci and k = round(0.7 L) (2 of 3 for msp1/msp2/third marker): **2/3** (loose) is recrudescence if >= k loci match, new infection if > L - k loci do not match; **3/3** (strict) is recrudescence if all L loci match, new infection if any scored locus does not match; otherwise indeterminate.
 
-**MalReBay.** Run per site (or pooled), with the day 0 samples of non-recurrent genotyped patients as additional data for allele frequencies. The per-iteration posterior classification probabilities are kept for the efficacy calculation.
+**MalReBay.** Run per site, per arm or pooled, with the day 0 samples of non-recurrent genotyped patients as additional data for allele frequencies. The per-iteration posterior classification probabilities are kept for the efficacy calculation.
 
-**ASTER.** Fragment sizes are binned into categorical alleles (same tolerance as match counting); COI (`dcifer::getCOI`, second-highest allele count), allele frequencies and background relatedness from day 0 samples per site; detection probability from qPCR density (microscopy if missing); failure-rate prior estimated per arm (empirical Bayes, `asterKM`).
+**ASTER.** Fragment sizes are binned into categorical alleles (same tolerance as match counting); COI (`dcifer::getCOI`, second-highest allele count), allele frequencies and background relatedness from day 0 samples per site (or arm, or pooled); when there are fewer than 30 day 0 samples, recurrence samples that are clear new infections (no locus matches) are added; detection probability from qPCR density (microscopy if missing); failure-rate prior estimated per arm (empirical Bayes, `asterKM`).
 
 **Efficacy.** Per protocol: ACPR / (ACPR + failures), Clopper-Pearson CI; new infections, indeterminate recurrences and censored patients excluded. Kaplan-Meier: failures are events; ACPR censored at the last day; new infections censored on the day of recurrence; indeterminate recurrences excluded (or censored, in settings); log-log CI (identical to `survival::survfit`). Failures before day 7 are failures without genotyping. **Probabilistic methods**: for each of N draws (MalReBay posterior iterations, or Bernoulli draws from the ASTER posterior), recrudescence indicators are sampled and per-protocol and Kaplan-Meier estimates computed; the point estimate is the mean over draws and the 95% interval combines classification and sampling uncertainty (one Jeffreys-beta draw per classification draw, with an effective sample size for KM). **Secondary outcome**: only ETF and LCF are failures; LPF excluded from per protocol and censored on the day of recurrence in KM.
+
+**Plausibility checks.** Weight-for-age z-score (WHO growth standards, `anthro` under 5 years and `anthroplus` 5-10 years) outside -6 to 5, weight outside 15-150 kg from 10 years, and haemoglobin outside 3-25 g/dL are listed per patient and excluded from the baseline tables and dose calculations (not from the efficacy analysis). Limits can be changed in Settings.
+
+**Drug concentration.** Day 7 concentration by outcome and site; multivariable linear regression of log concentration on site (or arm), mg/kg dose, weight-for-age z-score and age (geometric mean ratios); and Firth's penalised logistic regression of uncorrected failure, PCR-corrected failure and new infection (each vs ACPR) on concentration (odds ratio per halving), crude and adjusted for site and the selected covariates.
 
 ## Input files
 

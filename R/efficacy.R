@@ -78,6 +78,10 @@ cp_interval <- function(x, n, conf = 0.95) {
               est = pp[["est"]], lower = pp[["lower"]], upper = pp[["upper"]]),
        km = c(n = nrow(k), acpr = sum(k$status == "success"), failures = sum(k$km_event),
               censored = sum(k$km_event == 0 & k$status != "success"),
+              cens_new = sum(k$status == "new_infection"),
+              cens_lpf = sum(k$status == "other_failure"),
+              cens_ind = sum(k$status == "indeterminate"),
+              cens_other = sum(k$status == "censored"),
               est = km[["surv"]], lower = km[["lower"]], upper = km[["upper"]],
               se = km[["se"]], n_risk = km[["n_risk"]]))
 }
@@ -108,6 +112,7 @@ tes_method <- function(name, label, p, draws = NULL) {
   use_draws <- !is.null(method$draws) && any(rownames(method$draws) %in% ids)
   pp_est <- km_est <- pp_smp <- km_smp <- fails_pp <- fails_km <- numeric(n_draws)
   n_pp <- n_km <- numeric(n_draws)
+  cens <- matrix(0, n_draws, 4, dimnames = list(NULL, c("cens_new", "cens_lpf", "cens_ind", "cens_other")))
   ltf_ids <- intersect(names(p), ids)
   for (d in seq_len(n_draws)) {
     pr <- p[ltf_ids]
@@ -126,6 +131,7 @@ tes_method <- function(name, label, p, draws = NULL) {
     S <- s$km[["est"]]; se <- s$km[["se"]]
     neff <- if (S > 0 && S < 1 && se > 0) S * (1 - S) / se^2 else s$km[["n_risk"]]
     km_est[d] <- S; n_km[d] <- s$km[["n"]]; fails_km[d] <- s$km[["failures"]]
+    cens[d, ] <- s$km[colnames(cens)]
     km_smp[d] <- stats::rbeta(1, S * neff + 0.5, (1 - S) * neff + 0.5)
   }
   st0 <- .patient_status(who_arm, NULL, TRUE, outcome, early_day, ind)
@@ -135,6 +141,7 @@ tes_method <- function(name, label, p, draws = NULL) {
               upper = unname(stats::quantile(pp_smp, 0.975))),
        km = c(n = mean(n_km), acpr = sum(st0$status == "success"), failures = mean(fails_km),
               censored = mean(n_km) - sum(st0$status == "success") - mean(fails_km),
+              colMeans(cens),
               est = mean(km_est), lower = unname(stats::quantile(km_smp, 0.025)),
               upper = unname(stats::quantile(km_smp, 0.975)), se = stats::sd(km_est),
               n_risk = NA))
@@ -168,6 +175,8 @@ efficacy_table <- function(who, methods = list(), outcome = c("any", "clinical")
           n = v[["n"]], acpr = if (an == "pp") v[["success"]] else v[["acpr"]],
           failures = v[["failures"]],
           excluded_or_censored = if (an == "pp") v[["excluded"]] else v[["censored"]],
+          cens_new = if (an == "km") v[["cens_new"]] else NA, cens_lpf = if (an == "km") v[["cens_lpf"]] else NA,
+          cens_ind = if (an == "km") v[["cens_ind"]] else NA, cens_other = if (an == "km") v[["cens_other"]] else NA,
           est = v[["est"]], lower = v[["lower"]], upper = v[["upper"]], stringsAsFactors = FALSE)
       }
     }

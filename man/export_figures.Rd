@@ -2,10 +2,13 @@
 % Please edit documentation in R/report.R
 \name{export_figures}
 \alias{export_figures}
-\title{Save all figures as PNG files in a zip archive}
+\title{Save all figures (PDF and/or PNG) in a zip archive}
 \usage{
-export_figures(res, path)
+export_figures(res, path, formats = c("pdf", "png"))
+}
+\arguments{
+\item{formats}{"pdf" (vector, for publication) and/or "png"}
 }
 \description{
-Save all figures as PNG files in a zip archive
+Save all figures (PDF and/or PNG) in a zip archive
 }

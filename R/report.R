@@ -13,18 +13,18 @@ export_xlsx <- function(res, path) {
     openxlsx::writeData(wb, name, df, startRow = r, headerStyle = hs)
     openxlsx::setColWidths(wb, name, cols = seq_len(ncol(df)), widths = "auto")
   }
-  for (t in res$tables) {
-    d <- t$data
-    names(d)[names(d) == "row"] <- ""
-    add(t$id, d, c(t$title, t$footnote))
-  }
+  arms <- arm_order(res$who, res$drugs)
+  for (t in res$tables) .write_table_sheet(wb, substr(t$id, 1, 31), t, arms)
   add("efficacy_primary", res$efficacy$primary, "Efficacy (primary outcome), numeric")
   add("efficacy_secondary", res$efficacy$secondary, "Efficacy (secondary outcome: ETF + LCF), numeric")
   pat <- merge(res$who, res$base[, setdiff(names(res$base), c("sex"))], by = "id", all.x = TRUE)
   add("patients", pat, "One row per patient: WHO classification and baseline variables")
   if (!is.null(res$recurrences) && nrow(res$recurrences)) add("recurrences", res$recurrences, "One row per late treatment failure")
   if (!is.null(res$malrebay$convergence)) add("malrebay_convergence", res$malrebay$convergence)
+  if (!is.null(res$aster$params)) add("aster_parameters", aster_params_table(res$aster))
   if (nrow(res$issues)) add("data_issues", res$issues)
+  add("outlier_summary", outlier_summary(res$base, res$settings$limits))
+  ol <- outlier_list(res$base); if (nrow(ol)) add("outliers", ol)
   add("settings", settings_table(res))
   openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
   invisible(path)
@@ -34,7 +34,7 @@ export_xlsx <- function(res, path) {
 #' @export
 settings_table <- function(res) {
   s <- res$settings
-  data.frame(
+  out <- data.frame(
     setting = c("Package version", "Early failure day (failure without genotyping before)", "Indeterminate recurrences in KM",
                 "Allele frequencies", "Monte Carlo draws", "Primary classification method", "Probability threshold for display",
                 "MalReBay MCMC", "ASTER detection probability", "ASTER prior / posterior", "Plausibility limits",
@@ -48,13 +48,20 @@ settings_table <- function(res) {
               paste(paste(s$conc_drug, collapse = ","), s$conc_name, paste(s$conc_threshold, s$conc_unit), s$conc_lloq, sep = " / "),
               !is.null(res$malrebay), !is.null(res$aster)),
     stringsAsFactors = FALSE)
+  v <- classifier_versions()
+  v <- v[v$installed, ]
+  if (nrow(v)) out <- rbind(out, data.frame(setting = paste(v$package, "version"),
+                                            value = paste0(v$version, ifelse(is.na(v$commit), "", paste0(" (commit ", substr(v$commit, 1, 7), ")"))),
+                                            stringsAsFactors = FALSE))
+  out
 }
 
 #' Render the analysis report
 #'
 #' @param format "html" or "docx"
 #' @export
-render_report <- function(res, path, format = c("html", "docx"), title = "Therapeutic efficacy study: results") {
+render_report <- function(res, path, format = c("html", "docx"), title = NULL) {
+  if (is.null(title)) title <- if (identical(res$settings$output_lang, "pt")) "Estudo de efic\u00e1cia terap\u00eautica: resultados" else "Therapeutic efficacy study: results"
   format <- match.arg(format)
   old_ctype <- Sys.getlocale("LC_CTYPE")
   if (!l10n_info()$`UTF-8`) {
@@ -73,22 +80,143 @@ render_report <- function(res, path, format = c("html", "docx"), title = "Therap
   invisible(path)
 }
 
-#' Save all figures as PNG files in a zip archive
+#' All figures of a results object
+#' @return named list of list(plot, width, height) (inches)
 #' @export
-export_figures <- function(res, path) {
-  dir <- tempfile("figs_"); dir.create(dir)
-  save <- function(p, name, w = 8, h = 5) if (!is.null(p)) ggplot2::ggsave(file.path(dir, paste0(name, ".png")), p, width = w, height = h, dpi = 200)
-  save(plot_km(res, "uncorrected"), "km_uncorrected")
-  for (m in names(res$methods)) save(plot_km(res, m), paste0("km_", m))
-  save(plot_forest(res, "KM"), "forest_km", 8, 6)
-  save(plot_forest(res, "PP"), "forest_pp", 8, 6)
-  save(plot_probabilities(res), "recurrence_probabilities", 8, 9)
+all_figures <- function(res) {
+  f <- list()
+  add <- function(name, p, w = 8, h = 5) if (!is.null(p)) f[[name]] <<- list(plot = p, width = w, height = h)
+  add("km_uncorrected", plot_km(res, "uncorrected"), 8, 6)
+  for (m in names(res$methods)) add(paste0("km_", m), plot_km(res, m), 8, 6)
+  add("forest_km", plot_forest(res, "KM"), 8, 6)
+  add("forest_pp", plot_forest(res, "PP"), 8, 6)
+  add("recurrence_probabilities", plot_probabilities(res), 8, 9)
   if (!is.null(conc_data(res))) {
-    save(plot_concentration(res, "outcome"), "concentration_outcome", 6, 4.5)
-    save(plot_concentration(res, "site"), "concentration_site", 6, 4.5)
+    add("concentration_outcome", plot_concentration(res, "outcome"), 6, 4.5)
+    add("concentration_outcome_genotyped", plot_concentration(res, "outcome_geno"), 7, 4.5)
+    add("concentration_site", plot_concentration(res, "site"), 6, 4.5)
+    add("concentration_failure_models", plot_conc_failure(res), 8, 4)
+  }
+  add("plausibility_checks", plot_outliers(res$base, res$settings$limits, res$settings$output_lang), 10, 3.5)
+  f
+}
+
+#' Save one figure as PDF (vector, for publication) or PNG
+#' @export
+save_figure <- function(plot, path, width = 8, height = 5, format = tools::file_ext(path), dpi = 300) {
+  if (tolower(format) == "pdf") {
+    dev <- if (isTRUE(capabilities("cairo"))) grDevices::cairo_pdf else grDevices::pdf
+    ggplot2::ggsave(path, plot, width = width, height = height, device = dev)
+  } else {
+    ggplot2::ggsave(path, plot, width = width, height = height, dpi = dpi)
+  }
+  invisible(path)
+}
+
+#' Save all figures (PDF and/or PNG) in a zip archive
+#' @param formats "pdf" (vector, for publication) and/or "png"
+#' @export
+export_figures <- function(res, path, formats = c("pdf", "png")) {
+  dir <- tempfile("figs_"); dir.create(dir)
+  for (nm in names(f <- all_figures(res))) for (fmt in formats) {
+    save_figure(f[[nm]]$plot, file.path(dir, paste0(nm, ".", fmt)), f[[nm]]$width, f[[nm]]$height, fmt)
   }
   files <- list.files(dir, full.names = TRUE)
   old <- setwd(dir); on.exit(setwd(old))
   utils::zip(path, basename(files), flags = "-q")
   invisible(path)
+}
+
+# Formatted worksheet for one report table (title, header, row groups, footnotes)
+.write_table_sheet <- function(wb, sheet, tab, arms = NULL) {
+  openxlsx::addWorksheet(wb, sheet, gridLines = FALSE)
+  d <- tab$data
+  grouped <- "row" %in% names(d) && !isTRUE(tab$plain)
+  if (grouped) {
+    arm_cols <- setdiff(names(d), c("group", "row"))
+    hdr <- c("", if (!is.null(arms)) arms$label[match(arm_cols, arms$arm)] else sub(" - ", "\n", arm_cols))
+    body <- list(); grp_rows <- integer()
+    groups <- if ("group" %in% names(d)) unique(d$group) else NA
+    for (g in groups) {
+      x <- if (is.na(g)) d else d[d$group == g, ]
+      if (!is.na(g)) { body[[length(body) + 1]] <- c(g, rep("", length(arm_cols))); grp_rows <- c(grp_rows, length(body)) }
+      for (i in seq_len(nrow(x))) body[[length(body) + 1]] <- c(x$row[i], unlist(x[i, arm_cols]))
+    }
+    m <- as.data.frame(do.call(rbind, body), stringsAsFactors = FALSE)
+  } else {
+    hdr <- names(d); m <- d; m[] <- lapply(m, as.character); grp_rows <- integer()
+  }
+  names(m) <- make.unique(hdr)
+  nc <- ncol(m)
+  openxlsx::writeData(wb, sheet, tab$title, startRow = 1, startCol = 1)
+  openxlsx::addStyle(wb, sheet, openxlsx::createStyle(textDecoration = "bold", fontSize = 11), rows = 1, cols = 1)
+  openxlsx::writeData(wb, sheet, as.data.frame(t(hdr)), startRow = 3, colNames = FALSE)
+  openxlsx::writeData(wb, sheet, m, startRow = 4, colNames = FALSE)
+  last <- 3 + nrow(m)
+  font <- "Arial"
+  openxlsx::addStyle(wb, sheet, openxlsx::createStyle(fontName = font, fontSize = 9, textDecoration = "bold", fgFill = "#1a1a1a",
+                                                      fontColour = "white", halign = "center", valign = "center", wrapText = TRUE,
+                                                      border = "TopBottom", borderColour = "#1a1a1a"),
+                     rows = 3, cols = seq_len(nc), gridExpand = TRUE)
+  openxlsx::addStyle(wb, sheet, openxlsx::createStyle(fontName = font, fontSize = 9, halign = "center", valign = "center", wrapText = TRUE,
+                                                      border = "bottom", borderColour = "#CCCCCC"),
+                     rows = 4:last, cols = seq_len(nc), gridExpand = TRUE)
+  openxlsx::addStyle(wb, sheet, openxlsx::createStyle(fontName = font, fontSize = 9, halign = "left", valign = "center", wrapText = TRUE,
+                                                      textDecoration = if (grouped) "bold" else NULL, border = "bottom", borderColour = "#CCCCCC"),
+                     rows = 4:last, cols = 1, gridExpand = TRUE)
+  for (r in grp_rows) {
+    openxlsx::mergeCells(wb, sheet, cols = seq_len(nc), rows = 3 + r)
+    openxlsx::addStyle(wb, sheet, openxlsx::createStyle(fontName = font, fontSize = 9, textDecoration = "bold", fgFill = "#E6E6E6",
+                                                        halign = "left"), rows = 3 + r, cols = seq_len(nc), gridExpand = TRUE)
+  }
+  openxlsx::addStyle(wb, sheet, openxlsx::createStyle(border = "bottom", borderColour = "#1a1a1a"), rows = last, cols = seq_len(nc),
+                     gridExpand = TRUE, stack = TRUE)
+  if (length(tab$footnote)) {
+    openxlsx::writeData(wb, sheet, data.frame(tab$footnote), startRow = last + 2, colNames = FALSE)
+    openxlsx::addStyle(wb, sheet, openxlsx::createStyle(fontName = font, fontSize = 8, textDecoration = "italic"),
+                       rows = last + 1 + seq_along(tab$footnote), cols = 1)
+  }
+  openxlsx::setColWidths(wb, sheet, cols = 1, widths = if (grouped) 38 else 24)
+  if (nc > 1) openxlsx::setColWidths(wb, sheet, cols = 2:nc, widths = 18)
+  invisible(wb)
+}
+
+#' Export one table: Excel (formatted, ready to paste into documents) or Word
+#' @export
+export_table <- function(tab, path, arms = NULL) {
+  if (tolower(tools::file_ext(path)) == "docx") {
+    ft <- tes_flextable(tab, arms, width = 9)
+    flextable::save_as_docx(ft, path = path, pr_section = officer::prop_section(
+      page_size = officer::page_size(orient = "landscape")))
+  } else {
+    wb <- openxlsx::createWorkbook()
+    .write_table_sheet(wb, substr(tab$id, 1, 31), tab, arms)
+    openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
+  }
+  invisible(path)
+}
+
+#' All tables in one Word document (landscape), ready to paste into manuscripts
+#' @export
+export_tables_docx <- function(res, path) {
+  arms <- arm_order(res$who, res$drugs)
+  doc <- officer::read_docx()
+  doc <- officer::body_set_default_section(doc, officer::prop_section(page_size = officer::page_size(orient = "landscape")))
+  for (t in res$tables) {
+    doc <- flextable::body_add_flextable(doc, tes_flextable(t, arms, width = 9))
+    doc <- officer::body_add_par(doc, "")
+  }
+  print(doc, target = path)
+  invisible(path)
+}
+
+#' ASTER parameters by allele-frequency group
+#' @export
+aster_params_table <- function(aster) {
+  pr <- aster$params
+  data.frame(group = names(pr), day0_samples = sapply(pr, `[[`, "n_day0"),
+             new_infections_added = sapply(pr, `[[`, "n_new_infections_added"),
+             loci = sapply(pr, `[[`, "n_loci"), mean_coi_day0 = sapply(pr, `[[`, "mean_coi_day0"),
+             background_relatedness = sapply(pr, `[[`, "rbg"),
+             relatedness_estimated = sapply(pr, `[[`, "rbg_estimated"), row.names = NULL)
 }

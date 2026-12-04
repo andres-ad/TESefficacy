@@ -16,20 +16,36 @@ show <- function(id) if (!is.null(res$tables[[id]])) tes_flextable(res$tables[[i
 s <- res$settings
 lab <- method_labels(res)
 n_methods <- length(res$methods)
+L <- if (is.null(s$output_lang)) "en" else s$output_lang
+pt <- L == "pt"
+T <- function(x) tr(x, L)
 ```
 
-# Summary
+# `r T("Summary")`
 
-This report includes `r nrow(res$who)` participants in `r nrow(arms)` study arms (`r paste(unique(arms$site), collapse = ", ")`). Outcomes were classified according to WHO criteria from the visit data. Late treatment failures from day `r s$early_day` onwards were classified as recrudescence or new infection with `r if (n_methods) paste(vapply(res$methods, function(m) m$label, character(1)), collapse = "; ") else "no method (no genotyping data)"`.
+```{r summary-text, results = "asis"}
+meths <- if (n_methods) paste(vapply(res$methods, function(m) m$label, character(1)), collapse = "; ") else NULL
+if (pt) {
+  cat("Este relatório inclui ", nrow(res$who), " participantes em ", nrow(arms), " braços do estudo (", paste(unique(arms$site), collapse = ", "),
+      "). Os desfechos foram classificados segundo os critérios da OMS a partir dos dados das visitas. As falências terapêuticas tardias a partir do dia ",
+      s$early_day, " foram classificadas como recrudescência ou nova infecção com ", if (n_methods) meths else "nenhum método (sem dados de genotipagem)", ".\n\n", sep = "")
+} else {
+  cat("This report includes ", nrow(res$who), " participants in ", nrow(arms), " study arms (", paste(unique(arms$site), collapse = ", "),
+      "). Outcomes were classified according to WHO criteria from the visit data. Late treatment failures from day ",
+      s$early_day, " onwards were classified as recrudescence or new infection with ", if (n_methods) meths else "no method (no genotyping data)", ".\n\n", sep = "")
+}
+```
 
 ```{r issues, results = "asis"}
 if (nrow(res$issues)) {
+  if (pt) cat("Verificação dos dados: ", sum(res$issues$level == "error"), " erro(s) e ", sum(res$issues$level == "warning"),
+      " aviso(s); ver a folha data_issues da exportação em Excel.\n\n", sep = "") else
   cat("Data checks: ", sum(res$issues$level == "error"), " error(s) and ", sum(res$issues$level == "warning"),
       " warning(s); see the data_issues sheet of the Excel export.\n\n", sep = "")
 }
 ```
 
-# Participants
+# `r T("Participants")`
 
 ```{r t1}
 show("t1")
@@ -39,15 +55,18 @@ show("t1")
 show("t2")
 ```
 
-# Early parasitological response
+# `r T("Early parasitological response")`
 
 ```{r t3}
 show("t3")
 ```
 
-# Outcomes
+# `r T("Outcomes")`
 
-Early treatment failure (ETF): parasitaemia on day 2 higher than on day 0; parasitaemia on day 3 with fever; parasitaemia on day 3 >= 25% of day 0; or danger signs or severe malaria on days 1–3 with parasitaemia. Late clinical failure (LCF): parasitaemia with fever (or danger signs) from day 4 in patients without ETF. Late parasitological failure (LPF): parasitaemia without fever from day 7 in patients without ETF or LCF. ACPR: no parasitaemia on the last day of follow-up without previous failure.
+```{r who-def, results = "asis"}
+if (pt) cat("Falência terapêutica precoce (FTP): parasitemia no dia 2 superior à do dia 0; parasitemia no dia 3 com febre; parasitemia no dia 3 >= 25% da do dia 0; ou sinais de perigo ou malária grave nos dias 1–3 com parasitemia. Falência clínica tardia (FCT): parasitemia com febre (ou sinais de perigo) a partir do dia 4 em pacientes sem FTP. Falência parasitológica tardia (FPT): parasitemia sem febre a partir do dia 7 em pacientes sem FTP nem FCT. RPCA: ausência de parasitemia no último dia de seguimento sem falência prévia.\n\n") else
+cat("Early treatment failure (ETF): parasitaemia on day 2 higher than on day 0; parasitaemia on day 3 with fever; parasitaemia on day 3 >= 25% of day 0; or danger signs or severe malaria on days 1–3 with parasitaemia. Late clinical failure (LCF): parasitaemia with fever (or danger signs) from day 4 in patients without ETF. Late parasitological failure (LPF): parasitaemia without fever from day 7 in patients without ETF or LCF. ACPR: no parasitaemia on the last day of follow-up without previous failure.\n\n")
+```
 
 ```{r t4}
 show("t4")
@@ -57,15 +76,15 @@ show("t4")
 show("t4b")
 ```
 
-# Efficacy
+# `r T("Efficacy")`
 
-## Per-protocol analysis
+## `r T("Per-protocol analysis")`
 
 ```{r t5}
 show("t5")
 ```
 
-## Kaplan-Meier analysis
+## `r T("Kaplan-Meier analysis")`
 
 ```{r t6}
 show("t6")
@@ -75,17 +94,27 @@ show("t6")
 if (n_methods) plot_forest(res, "KM")
 ```
 
-## Secondary outcome: clinical failure
+## `r T("Secondary outcome: clinical failure")`
 
 ```{r t7}
 show("t7")
 ```
 
-# Recurrence classification
+# `r T("Recurrence classification")`
 
-`r if (n_methods) paste0("Match counting: per-locus comparison of day 0 and recurrence alleles (msp1 and msp2 families pooled per locus; alleles of the same family within the marker tolerance are considered identical). ", lab[["who_2of3"]], ": recrudescence when enough loci share an allele; ", lab[["who_3of3"]], ": recrudescence only when all loci share an allele.") else ""`
-`r if (!is.null(res$malrebay)) "Bayesian classification: MalReBay (Stan implementation of the Plucinski et al. algorithm), allele frequencies estimated per group." else ""`
-`r if (!is.null(res$aster)) "ASTER: asterTES with COI, allele frequencies and background relatedness from dcifer, detection probability from parasite density, and an empirical-Bayes prior per arm." else ""`
+```{r rec-text, results = "asis"}
+if (n_methods) {
+  if (pt) cat("Contagem de correspondências: comparação por locus dos alelos do dia 0 e da recorrência (famílias de msp1 e msp2 agrupadas por locus; alelos da mesma família dentro da tolerância do marcador considerados idênticos). ",
+              lab[["who_2of3"]], ": recrudescência quando loci suficientes partilham um alelo; ", lab[["who_3of3"]], ": recrudescência só quando todos os loci partilham um alelo. ", sep = "") else
+  cat("Match counting: per-locus comparison of day 0 and recurrence alleles (msp1 and msp2 families pooled per locus; alleles of the same family within the marker tolerance are considered identical). ",
+      lab[["who_2of3"]], ": recrudescence when enough loci share an allele; ", lab[["who_3of3"]], ": recrudescence only when all loci share an allele. ", sep = "")
+}
+if (!is.null(res$malrebay)) cat(if (pt) "Classificação bayesiana: MalReBay (implementação em Stan do algoritmo de Plucinski et al.), frequências alélicas estimadas por grupo. " else
+  "Bayesian classification: MalReBay (Stan implementation of the Plucinski et al. algorithm), allele frequencies estimated per group. ")
+if (!is.null(res$aster)) cat(if (pt) "ASTER: asterTES com COI, frequências alélicas e parentesco de fundo estimados com dcifer, probabilidade de deteção em função da densidade parasitária e prior bayesiano empírico por braço." else
+  "ASTER: asterTES with COI, allele frequencies and background relatedness from dcifer, detection probability from parasite density, and an empirical-Bayes prior per arm.")
+cat("\n\n")
+```
 
 ```{r t8}
 show("t8")
@@ -100,7 +129,7 @@ if (n_methods) plot_probabilities(res)
 ```
 
 ```{r conc-head, results = "asis"}
-if (!is.null(res$tables$t10a)) cat("# Day 7", s$conc_name, "\n\n")
+if (!is.null(res$tables$t10a)) cat(if (pt) paste0("# Concentra\u00e7\u00e3o de ", T(s$conc_name), " no dia 7\n\n") else paste0("# Day 7 ", s$conc_name, "\n\n"))
 ```
 
 ```{r t10a}
@@ -123,11 +152,19 @@ show("t10d")
 show("t10e")
 ```
 
+```{r t10f}
+show("t10f")
+```
+
+```{r concfail, fig.height = 3.5}
+if (!is.null(res$tables$t10f)) plot_conc_failure(res)
+```
+
 ```{r concfig, fig.height = 4}
 if (!is.null(res$tables$t10a)) plot_concentration(res, "outcome")
 ```
 
-# Annex: Kaplan-Meier curves
+# `r T("Annex: Kaplan-Meier curves")`
 
 ```{r km-unc}
 plot_km(res, "uncorrected")
@@ -137,8 +174,20 @@ plot_km(res, "uncorrected")
 for (m in names(res$methods)) print(plot_km(res, m))
 ```
 
-# Annex: settings
+# `r T("Annex: plausibility checks")`
+
+```{r outliers}
+os <- outlier_summary(res$base, s$limits); os$variable <- T(os$variable); names(os) <- T(names(os))
+flextable::autofit(flextable::fontsize(flextable::flextable(os), size = 8, part = "all"))
+```
+
+```{r outlier-plot, fig.height = 3.2}
+plot_outliers(res$base, s$limits, s$output_lang)
+```
+
+# `r T("Annex: settings")`
 
 ```{r settings}
-flextable::autofit(flextable::fontsize(flextable::flextable(settings_table(res)), size = 8, part = "all"))
+st <- settings_table(res); names(st) <- T(names(st))
+flextable::autofit(flextable::fontsize(flextable::flextable(st), size = 8, part = "all"))
 ```

@@ -10,10 +10,13 @@ run_aster(
   who,
   clin,
   markers = geno$markers,
-  group = c("site", "pooled"),
+  group = c("site", "arm", "pooled"),
   pdet = default_pdet(),
   pprior = 0.5,
-  posterior = c("empirical", "user")
+  posterior = c("empirical", "user"),
+  match = NULL,
+  add_new = c("auto", "always", "never"),
+  min_d0 = 30
 )
 }
 \arguments{
@@ -25,7 +28,10 @@ list(prob = data.frame(id, p_rec, logA0, logA1, ppost_user, ppost_empB), params)
 \description{
 COI (second-highest allele count, `dcifer::getCOI`), allele frequencies and
 background relatedness are estimated from day 0 samples within each group
-(site or pooled). Detection probability depends on parasite density (qPCR
+(site, arm or pooled). When a group has fewer than `min_d0` day 0 samples
+(`add_new = "auto"`) or always (`"always"`), recurrence samples that are
+clear new infections by match counting (no shared allele at any scored
+locus, >= 2 loci scored) are added, as independent infections. Detection probability depends on parasite density (qPCR
 if available, otherwise microscopy on the sample day). The failure-rate
 prior is estimated per arm (empirical Bayes in `asterKM`).
 }

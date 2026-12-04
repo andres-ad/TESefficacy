@@ -9,7 +9,7 @@ run_malrebay(
   geno,
   who,
   markers = geno$markers,
-  group = c("site", "pooled"),
+  group = c("site", "arm", "pooled"),
   mcmc = list(n_chains = 3, iter = 1000, burn_in_frac = 0.25, random_seed = 42,
     adapt_delta = 0.85),
   max_draws = 1000,
@@ -23,7 +23,7 @@ run_malrebay(
 
 \item{who}{output of [classify_who()] (for sites of non-recurrent day 0 samples)}
 
-\item{group}{"site" (allele frequencies estimated per site) or "pooled"}
+\item{group}{allele frequencies estimated per "site", per "arm" (e.g. arms run in different years) or "pooled"}
 
 \item{mcmc}{list(n_chains, iter, burn_in_frac, random_seed, adapt_delta)}
 

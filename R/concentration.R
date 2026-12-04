@@ -34,6 +34,7 @@ conc_data <- function(prep) {
 concentration_tables <- function(prep) {
   d <- conc_data(prep)
   if (is.null(d)) return(list())
+  prep$settings$conc_name <- tr(prep$settings$conc_name, prep$settings$output_lang)
   s <- prep$settings; thr <- s$conc_threshold; u <- s$conc_unit; nm <- s$conc_name
   arms_txt <- paste(s$conc_drug, collapse = ", ")
   med_iqr <- function(x) c(.f(stats::median(x), 3),
@@ -89,7 +90,108 @@ concentration_tables <- function(prep) {
   }
   mvr <- .conc_mvr(d, prep)
   if (!is.null(mvr)) out$t10e <- mvr
-  out[intersect(c("t10a", "t10b", "t10c", "t10d", "t10e"), names(out))]
+  fm <- conc_failure_models(prep, d)
+  if (!is.null(fm)) out$t10f <- .conc_failure_table(fm, prep)
+  out[intersect(c("t10a", "t10b", "t10c", "t10d", "t10e", "t10f"), names(out))]
+}
+
+#' Failure as a function of day 7 concentration: crude and adjusted models
+#'
+#' Firth's penalised logistic regression (suited to few events) of three
+#' outcomes against log2 concentration: uncorrected failure (ETF, LCF, LPF),
+#' PCR-corrected failure (ETF, failures before the early day, recrudescences;
+#' new infections and indeterminate excluded) and new infection (vs ACPR).
+#' Adjusted models add site (or arm) and the covariates of the concentration
+#' settings (dose, WAZ, age, sex). Odds ratios are per halving of the
+#' concentration. Crude and adjusted models use the same participants.
+#' @return data frame, one row per outcome and model
+#' @export
+conc_failure_models <- function(prep, d = conc_data(prep)) {
+  if (is.null(d)) return(NULL)
+  s <- prep$settings
+  d <- d[d$d7_conc > 0, ]
+  if (nrow(d) < 10) return(NULL)
+  d$lc <- -log2(d$d7_conc)           # coefficient = log OR per halving
+  calls <- .primary_calls(prep)
+  cl <- if (length(calls)) unname(calls[d$id]) else rep(NA_character_, nrow(d))
+  late <- d$who_class %in% c("LCF", "LPF") & !is.na(cl) & TRUE
+  early <- d$who_class %in% c("LCF", "LPF") & d$id %in% prep$who$id[prep$who$failure_day < s$early_day]
+  d$y_unc <- as.integer(d$who_class != "ACPR")
+  d$y_cor <- ifelse(d$who_class == "ACPR", 0L,
+                    ifelse(d$who_class == "ETF" | early | (cl %in% "R"), 1L, NA_integer_))
+  d$y_new <- ifelse(d$who_class == "ACPR", 0L, ifelse(!early & cl %in% "NI", 1L, NA_integer_))
+  multi_drug <- length(unique(d$drug)) > 1
+  d$grp <- if (multi_drug) d$arm else d$site
+  covs_all <- c(dose = "art_mgkg_day", waz = "waz_clean", age = "age_years", sex = "sex")
+  covs <- unname(covs_all[intersect(s$conc_covariates, names(covs_all))])
+  covs <- covs[vapply(covs, function(v) sum(!is.na(d[[v]])) >= 5 && length(unique(stats::na.omit(d[[v]]))) > 1, logical(1))]
+  outcomes <- c(y_unc = "Uncorrected failure (ETF, LCF, LPF)",
+                y_cor = "PCR-corrected failure (ETF, recrudescence)",
+                y_new = "New infection")
+  if (!length(prep$methods)) outcomes <- outcomes["y_unc"]
+  rows <- list()
+  for (o in names(outcomes)) {
+    adj <- c(if (length(unique(d$grp[!is.na(d[[o]])])) > 1) "grp", covs)
+    dd <- d[!is.na(d[[o]]), ]
+    dd <- dd[stats::complete.cases(dd[, c("lc", adj), drop = FALSE]), ]
+    ev <- sum(dd[[o]]); if (ev < 2 || ev == nrow(dd)) next
+    fit1 <- function(terms) tryCatch(firth_logistic(stats::reformulate(terms, o), dd, terms = "lc"),
+                                     error = function(e) NULL)
+    cr <- fit1("lc"); ad <- if (length(adj)) fit1(c("lc", adj)) else NULL
+    k_adj <- if (!is.null(ad)) attr(ad, "k") else 1
+    for (m in list(list("Crude", cr, 1), list("Adjusted", ad, k_adj))) {
+      if (is.null(m[[2]])) next
+      rows[[length(rows) + 1]] <- data.frame(
+        outcome = outcomes[[o]], model = m[[1]], n = nrow(dd), events = ev,
+        epv = ev / m[[3]], or = exp(m[[2]]$estimate), lower = exp(m[[2]]$lower), upper = exp(m[[2]]$upper),
+        p = m[[2]]$p, adjusted_for = if (m[[1]] == "Adjusted") paste(c(if ("grp" %in% adj) (if (multi_drug) "arm" else "site"),
+                                                                      names(covs_all)[match(covs, covs_all)]), collapse = ", ") else "",
+        stringsAsFactors = FALSE)
+    }
+  }
+  if (!length(rows)) return(NULL)
+  do.call(rbind, rows)
+}
+
+.conc_failure_table <- function(fm, prep) {
+  s <- prep$settings
+  d <- data.frame(Outcome = fm$outcome, Model = fm$model, `N (events)` = paste0(fm$n, " (", fm$events, ")"),
+                  `OR per halving (95% CI)` = paste0(.f(fm$or, 2), " (", .f(fm$lower, 2), "\u2013", .f(fm$upper, 2), ")"),
+                  p = .fp(fm$p), `Events per variable` = .f(fm$epv, 1), `Adjusted for` = fm$adjusted_for,
+                  check.names = FALSE)
+  lab <- method_labels(prep)[[s$primary_method]]
+  list(id = "t10f", title = paste0("Table 10f. Treatment failure and day 7 ", s$conc_name, ": crude and adjusted models"),
+       data = d, plain = TRUE,
+       footnote = c(paste0("Firth's penalised logistic regression; odds ratio per halving of the day 7 ", s$conc_name,
+                           " concentration (OR > 1: lower exposure, higher odds of the outcome); profile penalised-likelihood 95% CI and likelihood-ratio p-values. ",
+                           "Each outcome is compared with ACPR; crude and adjusted models use the same participants."),
+                    paste0("PCR-corrected failure and new infection classified with ", lab,
+                           if (s$primary_method %in% c("malrebay", "aster")) paste0(" (P(R) >= ", s$prob_threshold, ")") else "",
+                           "; indeterminate recurrences are excluded."),
+                    "Dose, nutritional status and age influence exposure: adjusting for them estimates the association of concentration with failure independent of these factors, not its total effect.",
+                    if (any(fm$model == "Adjusted" & fm$epv < 5)) "Fewer than 5 events per variable in some adjusted models: interpret with caution." else NULL))
+}
+
+#' Forest plot of crude and adjusted odds ratios (failure vs concentration)
+#' @export
+plot_conc_failure <- function(res) {
+  fm <- conc_failure_models(res)
+  if (is.null(fm)) return(NULL)
+  lang <- res$settings$output_lang
+  fm$outcome <- factor(tr(fm$outcome, lang), levels = rev(unique(tr(fm$outcome, lang))))
+  fm$model <- factor(tr(fm$model, lang), levels = tr(c("Adjusted", "Crude"), lang))
+  fm$upper_plot <- pmin(fm$upper, 1e3)
+  p <- ggplot2::ggplot(fm, ggplot2::aes(or, outcome, colour = model)) +
+    ggplot2::geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+    ggplot2::geom_pointrange(ggplot2::aes(xmin = lower, xmax = upper_plot), position = ggplot2::position_dodge(width = 0.5)) +
+    ggplot2::scale_x_log10() +
+    ggplot2::scale_colour_manual(values = stats::setNames(c("#777777", "#1a1a1a"), tr(c("Crude", "Adjusted"), lang)),
+                                 breaks = tr(c("Crude", "Adjusted"), lang)) +
+    ggplot2::labs(title = paste0("Treatment failure and day 7 ", tr(res$settings$conc_name, lang)),
+                  x = "Odds ratio per halving of concentration (95% CI, log scale)", y = NULL, colour = NULL,
+                  caption = "Firth's penalised logistic regression.\nAdjusted: site and the covariates selected in Settings.") +
+    .theme_tes() + ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = 8), plot.caption.position = "plot")
+  .tr_plot(p, lang)
 }
 
 # Multivariable linear regression of log concentration: site (or arm) adjusted
@@ -159,9 +261,9 @@ concentration_tables <- function(prep) {
   }
   n_pos <- nrow(d); n_cc <- nrow(dc)
   fn <- c(
-    paste0("Linear regression of log day 7 ", s$conc_name, "; coefficients exponentiated as geometric mean ratios (GMR). ",
-           if (s$conc_mvr_pop == "acpr") "Participants with ACPR only. " else "All participants with a WHO outcome, adjusted for outcome. ",
-           "Crude: one variable at a time; adjusted: all variables in the table. Both fitted on the same ", n_cc,
+    paste0("Linear regression of log day 7 ", s$conc_name, "; coefficients exponentiated as geometric mean ratios (GMR)."),
+    if (s$conc_mvr_pop == "acpr") "Participants with ACPR only." else "All participants with a WHO outcome, adjusted for outcome.",
+    paste0("Crude: one variable at a time; adjusted: all variables in the table. Both fitted on the same ", n_cc,
            " participants with complete data", if (n_pos > n_cc) paste0(" (", n_pos - n_cc, " excluded for missing covariates)") else "", "."),
     if ("waz" %in% names(covs)) "WAZ is not defined above 10 years: older participants are excluded from the adjusted model; remove WAZ from the covariates (Settings) to include them." else NULL,
     if ("dose" %in% names(covs)) "Dose: artemisinin component from the protocol weight bands; in fixed-dose combinations it is proportional to the partner-drug dose." else NULL,
@@ -178,11 +280,13 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site")) {
   d <- conc_data(res)
   if (is.null(d)) return(NULL)
   s <- res$settings
+  s$conc_name <- tr(s$conc_name, s$output_lang)
   if (by == "site") d <- d[d$outcome == "ACPR", ]
-  d$group <- d[[by]]
+  lv <- if (is.factor(d[[by]])) levels(droplevels(d[[by]])) else sort(unique(d[[by]]))
+  d$group <- factor(tr(as.character(d[[by]]), s$output_lang), levels = unique(tr(lv, s$output_lang)))
   p <- ggplot2::ggplot(d, ggplot2::aes(group, d7_conc))
   if (!is.na(s$conc_threshold)) p <- p + ggplot2::geom_hline(yintercept = s$conc_threshold, linetype = "dashed", colour = "#8C1C1C")
-  p + ggplot2::geom_boxplot(outlier.shape = NA, width = 0.45) +
+  p <- p + ggplot2::geom_boxplot(outlier.shape = NA, width = 0.45) +
     ggplot2::geom_jitter(width = 0.1, alpha = 0.5, size = 1.4) +
     ggplot2::labs(title = switch(by, outcome = paste("Day 7", s$conc_name, "by outcome"),
                                  outcome_geno = paste("Day 7", s$conc_name, "by genotyped outcome"),
@@ -191,4 +295,5 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site")) {
                   caption = paste0("Arms: ", paste(s$conc_drug, collapse = ", "), ".",
                                    if (!is.na(s$conc_threshold)) paste0(" Dashed line: ", s$conc_threshold, " ", s$conc_unit, ".") else "")) +
     .theme_tes()
+  .tr_plot(p, s$output_lang)
 }

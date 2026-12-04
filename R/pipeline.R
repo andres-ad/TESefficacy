@@ -4,9 +4,10 @@
 #' @export
 default_settings <- function() {
   list(
+    output_lang = "en",         # language of tables, figures and report: "en" or "pt"
     early_day = 7,              # late failures before this day: failure without genotyping
     ind = "exclude",            # indeterminate recurrences in KM: "exclude" or "censor"
-    group = "site",             # allele frequencies: "site" or "pooled"
+    group = "site",             # allele frequencies: "site", "arm" or "pooled"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
     prob_threshold = 0.5,       # threshold to display probabilistic calls as R/NI
@@ -15,6 +16,8 @@ default_settings <- function() {
     pdet = default_pdet(),
     aster_prior = 0.5,
     aster_posterior = "empirical",
+    aster_add_new = "auto",     # add clear new infections to allele frequencies: "auto", "always", "never"
+    aster_min_d0 = 30,          # "auto": add them when a group has fewer day 0 samples than this
     conc_drug = "AL",           # arms with day 7 drug concentrations
     conc_name = "lumefantrine", # analyte name used in tables and figures
     conc_unit = "\u00b5g/mL",
@@ -41,6 +44,7 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   clin <- clin_res$data
   who <- classify_who(clin, drugs)
   base <- baseline_vars(clin, drugs, bands, settings$limits)
+  issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
   pairs <- recurrence_pairs(who, geno, settings$early_day)
@@ -78,13 +82,14 @@ recurrence_table <- function(prep) {
 #' @export
 method_labels <- function(prep = NULL) {
   lab <- if (!is.null(prep$match)) attr(prep$match, "labels") else c(loose = "2/3", strict = "3/3")
-  c(uncorrected = "Uncorrected",
+  out <- c(uncorrected = "Uncorrected",
     who_2of3 = paste0("WHO ", lab[["loose"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (loose rule)" else ""),
     who_3of3 = paste0("WHO ", lab[["strict"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (strict rule)" else ""),
     lab_2of3 = "Laboratory 2/3 call",
     lab_3of3 = "Laboratory 3/3 call",
     malrebay = "Bayesian (MalReBay)",
     aster = "ASTER")
+  setNames(tr(out, prep$settings$output_lang), names(out))
 }
 
 #' Build the list of classification methods available in `prep`
@@ -131,7 +136,7 @@ run_tes <- function(prep, run_malrebay = FALSE, run_aster = FALSE, verbose = FAL
     }
     if (run_aster && aster_available()) {
       prep$aster <- run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group,
-                              s$pdet, s$aster_prior, s$aster_posterior)
+                              s$pdet, s$aster_prior, s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0)
     }
   }
   finalize_tes(prep)
