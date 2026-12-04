@@ -2,10 +2,10 @@
 % Please edit documentation in R/concentration.R
 \name{concentration_tables}
 \alias{concentration_tables}
-\title{Concentration tables (by outcome, threshold, logistic regression, ACPR by site)}
+\title{Concentration tables (by outcome, threshold, logistic regression, ACPR by site, multivariable regression)}
 \usage{
 concentration_tables(prep)
 }
 \description{
-Concentration tables (by outcome, threshold, logistic regression, ACPR by site)
+Concentration tables (by outcome, threshold, logistic regression, ACPR by site, multivariable regression)
 }

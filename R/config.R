@@ -56,7 +56,7 @@ tes_exclusion_codes <- function() {
             "altura_cm", "pb_cm", "codigo_exclusao"),
     type = c("character", "character", "character", "date", "numeric", "character", "numeric",
              "numeric", "numeric", "character"),
-    required = c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    required = c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
       "Unique patient code",
       "Study site (e.g. province)",
@@ -92,14 +92,14 @@ tes_exclusion_codes <- function() {
     required_d0 = c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
       "Actual day of the visit relative to day 0 (required for unscheduled visits)",
-      "Asexual P. falciparum parasites per \u00b5L; 0 if the slide is negative; empty if not done",
+      "Asexual P. falciparum parasites per \u00b5L; 0 if the slide is negative; empty if not done. If only positivity was recorded, write pos / neg (density-based ETF criteria are then not evaluable)",
       "1 if axillary temperature >= 37.5 \u00b0C (or fever by protocol definition), 0 otherwise",
       "Axillary temperature (\u00b0C), optional; used if fever is empty",
       "1 if danger signs or severe malaria, 0 otherwise; optional",
       "Haemoglobin (g/dL), optional"),
     desc_pt = c(
       "Dia real da visita em rela\u00e7\u00e3o ao dia 0 (obrigat\u00f3rio nas visitas n\u00e3o programadas)",
-      "Parasitas assexuados de P. falciparum por \u00b5L; 0 se a l\u00e2mina for negativa; vazio se n\u00e3o realizado",
+      "Parasitas assexuados de P. falciparum por \u00b5L; 0 se a l\u00e2mina for negativa; vazio se n\u00e3o realizado. Se s\u00f3 se registou a positividade, escreva pos / neg (os crit\u00e9rios de ETF baseados na densidade n\u00e3o s\u00e3o avali\u00e1veis)",
       "1 se temperatura axilar >= 37,5 \u00b0C (ou febre segundo o protocolo), 0 caso contr\u00e1rio",
       "Temperatura axilar (\u00b0C), opcional; usada se febre estiver vazia",
       "1 se sinais de perigo ou mal\u00e1ria grave, 0 caso contr\u00e1rio; opcional",

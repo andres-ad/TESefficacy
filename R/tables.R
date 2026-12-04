@@ -99,8 +99,10 @@ arm_order <- function(who, drugs = default_drugs()) {
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     ids <- w$id[w$arm == a]; x <- c0[c0$id %in% ids, ]
     do.call(rbind, lapply(c(2, 3), function(d) {
-      p <- x[[paste0("parasitemia_d", d)]]; p <- p[!is.na(p)]
-      n <- length(p); k <- sum(p == 0)
+      p <- x[[paste0("parasitemia_d", d)]]
+      ps <- x[[paste0("positive_d", d)]]; if (is.null(ps)) ps <- !is.na(p) & p > 0
+      known <- (!is.na(p) & p == 0) | ps
+      n <- sum(known); k <- sum(!is.na(p) & p == 0)
       ci <- cp_interval(k, n)
       data.frame(arm = a, row = paste("Day", d),
                  value = if (n) paste0(k, "/", n, "\n", .pct_ci(ci[["est"]], ci[["lower"]], ci[["upper"]], 0)) else "\u2013")
@@ -113,11 +115,12 @@ arm_order <- function(who, drugs = default_drugs()) {
 # ---- Table 4: outcomes -------------------------------------------------------------
 .primary_calls <- function(prep) {
   rt <- prep$recurrences; pm <- prep$settings$primary_method; thr <- prep$settings$prob_threshold
-  if (is.null(rt) || !nrow(rt)) return(NULL)
+  if (is.null(rt) || !nrow(rt)) return(setNames(character(), character()))
   v <- if (pm %in% c("who_2of3", "who_3of3", "lab_2of3", "lab_3of3") && pm %in% names(rt)) rt[[pm]] else
     if (pm == "malrebay" && "malrebay_p" %in% names(rt)) ifelse(is.na(rt$malrebay_p), "IND", ifelse(rt$malrebay_p >= thr, "R", "NI")) else
     if (pm == "aster" && "aster_p" %in% names(rt)) ifelse(is.na(rt$aster_p), "IND", ifelse(rt$aster_p >= thr, "R", "NI")) else
     rt$who_2of3
+  if (is.null(v)) v <- rep("IND", nrow(rt))   # no genotyping data
   v[is.na(v)] <- "IND"
   setNames(v, rt$id)
 }
@@ -141,10 +144,17 @@ arm_order <- function(who, drugs = default_drugs()) {
                value = ifelse(days > ed, "\u2013", vapply(days, function(d)
                  .fi(sum(x$failure_day == d & !early & cl == code)), character(1))))
   }))
-  ind_block <- by_day("Indeterminate by day", "IND")
-  if (all(ind_block$value %in% c("0", "\u2013"))) ind_block <- NULL
-  long <- rbind(long1, by_day("Recrudescences by day", "R"), by_day("New infections by day", "NI"), ind_block)
+  genotyped <- length(prep$methods) > 0
+  if (genotyped) {
+    ind_block <- by_day("Indeterminate by day", "IND")
+    if (all(ind_block$value %in% c("0", "\u2013"))) ind_block <- NULL
+    long <- rbind(long1, by_day("Recrudescences by day", "R"), by_day("New infections by day", "NI"), ind_block)
+  } else {
+    long <- rbind(long1, by_day("Late treatment failures by day (not genotyped)", "IND"))
+  }
   lbl <- method_labels(prep)[[prep$settings$primary_method]]
+  if (!genotyped) return(.tab("t4", "Table 4. Participant outcomes by site and drug", .wide(long, arms),
+       "LTF: late treatment failure (LCF + LPF). No genotyping data: recurrences are not classified. Breakdown by LCF and LPF in Table 4b."))
   .tab("t4", "Table 4. Participant outcomes by site and drug", .wide(long, arms),
        c(paste0("Recurrences classified with: ", lbl,
                 if (prep$settings$primary_method %in% c("malrebay", "aster"))

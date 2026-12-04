@@ -106,7 +106,12 @@ app_ui <- function() {
             shiny::textInput("conc_name", "Analyte", s$conc_name),
             shiny::textInput("conc_unit", "Unit", s$conc_unit),
             .num_in("conc_thr", "Threshold (empty = none)", s$conc_threshold, step = 0.05),
-            .num_in("conc_lloq", "LLOQ (empty = unknown)", NA, step = 0.001))
+            .num_in("conc_lloq", "LLOQ (empty = unknown)", NA, step = 0.001)),
+          shiny::checkboxGroupInput("conc_covs", "Multivariable model: adjust site for",
+                                    c("Dose (mg/kg/day)" = "dose", "Weight-for-age z-score" = "waz", "Age" = "age", "Sex" = "sex"),
+                                    selected = s$conc_covariates, inline = TRUE),
+          shiny::radioButtons("conc_pop", "Multivariable model: participants",
+                              c("ACPR only" = "acpr", "All, adjusted for outcome" = "all"), inline = TRUE)
         )
       )
     ),
@@ -249,6 +254,8 @@ app_server <- function(input, output, session) {
     s$conc_drug <- input$conc_drug; s$conc_name <- input$conc_name; s$conc_unit <- input$conc_unit
     s$conc_threshold <- if (is.na(input$conc_thr)) NA else input$conc_thr
     s$conc_lloq <- if (is.na(input$conc_lloq)) NA else input$conc_lloq
+    s$conc_covariates <- if (is.null(input$conc_covs)) character() else input$conc_covs
+    s$conc_mvr_pop <- if (is.null(input$conc_pop)) "acpr" else input$conc_pop
     s
   })
 

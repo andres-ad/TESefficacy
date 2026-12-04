@@ -9,10 +9,12 @@ conc_data <- function(prep) {
   d <- d[d$drug %in% s$conc_drug & d$who_class %in% c("ACPR", "ETF", "LCF", "LPF"), ]
   if (!nrow(d)) return(NULL)
   if (!is.na(s$conc_lloq)) d$d7_conc[d$blq] <- s$conc_lloq / 2
+  b <- prep$base
+  d <- merge(d, b[, c("id", "age_years", "sex", "waz_clean", "art_mgkg_day")], by = "id", all.x = TRUE)
   d$outcome <- factor(ifelse(d$who_class == "ACPR", "ACPR", "Treatment failure"),
                       levels = c("ACPR", "Treatment failure"))
   calls <- .primary_calls(prep)
-  cl <- calls[d$id]
+  cl <- if (length(calls)) unname(calls[d$id]) else rep(NA_character_, nrow(d))
   d$outcome_geno <- factor(dplyr::case_when(
     d$who_class == "ACPR" ~ "ACPR",
     d$who_class == "ETF" ~ "ETF",
@@ -21,13 +23,13 @@ conc_data <- function(prep) {
   d
 }
 
-.fp <- function(p) ifelse(is.na(p), "–", ifelse(p < 0.001, "< 0.001", formatC(p, format = "f", digits = 3)))
+.fp <- function(p) ifelse(is.na(p), "\u2013", ifelse(p < 0.001, "< 0.001", formatC(p, format = "f", digits = 3)))
 
 .conc_label <- function(s) {
   nm <- s$conc_name; paste0(toupper(substr(nm, 1, 1)), substr(nm, 2, nchar(nm)))
 }
 
-#' Concentration tables (by outcome, threshold, logistic regression, ACPR by site)
+#' Concentration tables (by outcome, threshold, logistic regression, ACPR by site, multivariable regression)
 #' @export
 concentration_tables <- function(prep) {
   d <- conc_data(prep)
@@ -35,7 +37,7 @@ concentration_tables <- function(prep) {
   s <- prep$settings; thr <- s$conc_threshold; u <- s$conc_unit; nm <- s$conc_name
   arms_txt <- paste(s$conc_drug, collapse = ", ")
   med_iqr <- function(x) c(.f(stats::median(x), 3),
-                           paste0(.f(stats::quantile(x, .25), 3), "–", .f(stats::quantile(x, .75), 3)))
+                           paste0(.f(stats::quantile(x, .25), 3), "\u2013", .f(stats::quantile(x, .75), 3)))
   by_out <- do.call(rbind, lapply(levels(d$outcome), function(o) {
     x <- d$d7_conc[d$outcome == o]
     if (!length(x)) return(NULL)
@@ -51,7 +53,7 @@ concentration_tables <- function(prep) {
     th <- do.call(rbind, lapply(lv, function(g) {
       x <- d[d$below == g, ]
       data.frame(Group = g, `Total N` = nrow(x), `N failures` = sum(x$outcome != "ACPR"),
-                 `% failure` = if (nrow(x)) paste0(.f(100 * mean(x$outcome != "ACPR"), 1), "%") else "–",
+                 `% failure` = if (nrow(x)) paste0(.f(100 * mean(x$outcome != "ACPR"), 1), "%") else "\u2013",
                  check.names = FALSE)
     }))
     pf <- tryCatch(stats::fisher.test(table(d$below, d$outcome))$p.value, error = function(e) NA)
@@ -65,7 +67,7 @@ concentration_tables <- function(prep) {
     co <- summary(fit)$coefficients
     ci <- suppressMessages(suppressWarnings(stats::confint(fit)))
     data.frame(Variable = paste0("Day 7 ", nm, ", log (", u, ")"), OR = .f(exp(co[2, 1]), 2),
-               `95% CI` = paste0(.f(exp(ci[2, 1]), 2), "–", .f(exp(ci[2, 2]), 2)), p = .fp(co[2, 4]),
+               `95% CI` = paste0(.f(exp(ci[2, 1]), 2), "\u2013", .f(exp(ci[2, 2]), 2)), p = .fp(co[2, 4]),
                check.names = FALSE)
   }, error = function(e) NULL)
   if (!is.null(lr)) out$t10c <- list(
@@ -85,7 +87,88 @@ concentration_tables <- function(prep) {
     out$t10d <- list(id = "t10d", title = paste0("Table 10d. Day 7 ", nm, " among participants with ACPR, by site"),
                      data = bs, footnote = paste0("Kruskal-Wallis: p = ", .fp(pk), "."), plain = TRUE)
   }
-  out[intersect(c("t10a", "t10b", "t10c", "t10d"), names(out))]
+  mvr <- .conc_mvr(d, prep)
+  if (!is.null(mvr)) out$t10e <- mvr
+  out[intersect(c("t10a", "t10b", "t10c", "t10d", "t10e"), names(out))]
+}
+
+# Multivariable linear regression of log concentration: site (or arm) adjusted
+# for dose, nutritional status, age (and optionally sex). Coefficients are
+# reported as geometric mean ratios (GMR).
+.conc_mvr <- function(d, prep) {
+  s <- prep$settings
+  covs_all <- c(dose = "art_mgkg_day", waz = "waz_clean", age = "age_years", sex = "sex")
+  lab_all <- c(dose = paste0("Dose of ", paste(unique(prep$drugs$artemisinin[prep$drugs$drug %in% s$conc_drug]), collapse = "/"),
+                             " (per 1 mg/kg/day)"),
+               waz = "Weight-for-age z-score (per 1 unit)", age = "Age (per year)", sex = "Sex: male vs female")
+  if (s$conc_mvr_pop == "acpr") d <- d[d$outcome == "ACPR", ] else d$failure <- as.integer(d$outcome != "ACPR")
+  d <- d[d$d7_conc > 0, ]
+  if (nrow(d) < 5) return(NULL)
+  d$y <- log(d$d7_conc)
+  multi_drug <- length(unique(d$drug)) > 1
+  arms <- arm_order(prep$who, prep$drugs)
+  d$grp <- if (multi_drug) factor(d$arm, levels = intersect(arms$arm, d$arm)) else
+    factor(d$site, levels = intersect(unique(arms$site), d$site))
+  d$grp <- droplevels(d$grp)
+  has_grp <- nlevels(d$grp) > 1
+  covs <- covs_all[intersect(s$conc_covariates, names(covs_all))]
+  dropped <- character()
+  for (k in names(covs)) {
+    v <- d[[covs[[k]]]]
+    if (sum(!is.na(v)) < 5 || length(unique(v[!is.na(v)])) < 2) { dropped <- c(dropped, k); covs <- covs[names(covs) != k] }
+  }
+  if (s$conc_mvr_pop == "all") covs <- c(covs, outcome = "failure")
+  lab_all <- c(lab_all, outcome = "Outcome: treatment failure vs ACPR")
+  if (!has_grp && !length(covs)) return(NULL)
+  terms_adj <- c(if (has_grp) "grp", unname(covs))
+  cc <- stats::complete.cases(d[, c("y", terms_adj), drop = FALSE])
+  dc <- d[cc, ]
+  if (nrow(dc) < length(terms_adj) + 3) return(NULL)
+  if (has_grp) dc$grp <- droplevels(dc$grp)
+  fit <- function(terms) stats::lm(stats::reformulate(terms, "y"), data = dc)
+  fadj <- fit(terms_adj)
+  gmr <- function(m, term_pattern) {
+    co <- summary(m)$coefficients; ci <- suppressMessages(stats::confint(m))
+    i <- grep(term_pattern, rownames(co), fixed = TRUE)
+    data.frame(term = rownames(co)[i], est = exp(co[i, 1]), lo = exp(ci[i, 1]), hi = exp(ci[i, 2]), p = co[i, 4])
+  }
+  fmt <- function(r) paste0(.f(r$est, 2), " (", .f(r$lo, 2), "\u2013", .f(r$hi, 2), ")")
+  rows <- list()
+  if (has_grp) {
+    cr <- gmr(fit("grp"), "grp"); ad <- gmr(fadj, "grp")
+    ref <- levels(dc$grp)[1]
+    p_glob_cr <- tryCatch(stats::anova(fit("1"), fit("grp"))[2, "Pr(>F)"], error = function(e) NA)
+    red <- setdiff(terms_adj, "grp")
+    p_glob_ad <- tryCatch(stats::anova(fit(if (length(red)) red else "1"), fadj)[2, "Pr(>F)"], error = function(e) NA)
+    rows[[length(rows) + 1]] <- data.frame(
+      Variable = paste0(if (multi_drug) "Arm" else "Site", " (global test)"), `Crude GMR (95% CI)` = "",
+      `p (crude)` = .fp(p_glob_cr), `Adjusted GMR (95% CI)` = "", `p (adjusted)` = .fp(p_glob_ad), check.names = FALSE)
+    for (j in seq_len(nrow(ad))) {
+      rows[[length(rows) + 1]] <- data.frame(
+        Variable = paste0("  ", sub("^grp", "", ad$term[j]), " vs ", ref),
+        `Crude GMR (95% CI)` = fmt(cr[j, ]), `p (crude)` = .fp(cr$p[j]),
+        `Adjusted GMR (95% CI)` = fmt(ad[j, ]), `p (adjusted)` = .fp(ad$p[j]), check.names = FALSE)
+    }
+  }
+  for (k in names(covs)) {
+    v <- covs[[k]]
+    cr <- gmr(fit(v), v); ad <- gmr(fadj, v)
+    rows[[length(rows) + 1]] <- data.frame(
+      Variable = lab_all[[k]], `Crude GMR (95% CI)` = fmt(cr[1, ]), `p (crude)` = .fp(cr$p[1]),
+      `Adjusted GMR (95% CI)` = fmt(ad[1, ]), `p (adjusted)` = .fp(ad$p[1]), check.names = FALSE)
+  }
+  n_pos <- nrow(d); n_cc <- nrow(dc)
+  fn <- c(
+    paste0("Linear regression of log day 7 ", s$conc_name, "; coefficients exponentiated as geometric mean ratios (GMR). ",
+           if (s$conc_mvr_pop == "acpr") "Participants with ACPR only. " else "All participants with a WHO outcome, adjusted for outcome. ",
+           "Crude: one variable at a time; adjusted: all variables in the table. Both fitted on the same ", n_cc,
+           " participants with complete data", if (n_pos > n_cc) paste0(" (", n_pos - n_cc, " excluded for missing covariates)") else "", "."),
+    if ("waz" %in% names(covs)) "WAZ is not defined above 10 years: older participants are excluded from the adjusted model; remove WAZ from the covariates (Settings) to include them." else NULL,
+    if ("dose" %in% names(covs)) "Dose: artemisinin component from the protocol weight bands; in fixed-dose combinations it is proportional to the partner-drug dose." else NULL,
+    if (length(dropped)) paste0("Not included (no data or no variation): ", paste(dropped, collapse = ", "), ".") else NULL,
+    "Concentrations of zero are excluded (set the LLOQ to impute values below it).")
+  list(id = "t10e", title = paste0("Table 10e. Determinants of day 7 ", s$conc_name, ": multivariable regression"),
+       data = do.call(rbind, rows), footnote = fn, plain = TRUE)
 }
 
 #' Day 7 concentration by outcome

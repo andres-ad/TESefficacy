@@ -92,17 +92,21 @@ plot_probabilities <- function(res) {
   if ("malrebay_p" %in% names(rt)) long$m <- data.frame(id = rt$id, arm = rt$arm, method = labs[["malrebay"]], p = rt$malrebay_p)
   if ("aster_p" %in% names(rt)) long$a <- data.frame(id = rt$id, arm = rt$arm, method = labs[["aster"]], p = rt$aster_p)
   d <- do.call(rbind, long)
+  if (is.null(d)) return(NULL)
   d <- d[!is.na(d$p), ]
+  if (!nrow(d)) return(NULL)
   ord <- stats::aggregate(p ~ id, d, mean)
   d$id <- factor(d$id, levels = ord$id[order(ord$p)])
   ggplot2::ggplot(d, ggplot2::aes(p, id, colour = method, shape = method)) +
     ggplot2::geom_vline(xintercept = res$settings$prob_threshold, linetype = "dashed", colour = "grey60") +
-    ggplot2::geom_point(position = ggplot2::position_jitter(height = 0.15, width = 0, seed = 1), size = 1.8) +
+    ggplot2::geom_point(size = 2.2, stroke = 0.9) +
+    ggplot2::scale_shape_manual(values = c(1, 2, 0, 5, 6, 4)[seq_along(unique(d$method))]) +
     ggplot2::facet_grid(arm ~ ., scales = "free_y", space = "free_y") +
     ggplot2::scale_colour_brewer(palette = "Dark2") +
     ggplot2::labs(title = "Recrudescence classification by method", x = "P(recrudescence) (calls: R = 1, NI = 0)",
                   y = NULL, colour = NULL, shape = NULL) +
     .theme_tes() + ggplot2::theme(axis.text.y = ggplot2::element_text(size = 6),
-                                  strip.text.y = ggplot2::element_text(angle = 0))
+                                  strip.text.y = ggplot2::element_text(angle = 0),
+                                  panel.grid.major.y = ggplot2::element_line(colour = "grey75", linetype = "dashed", linewidth = 0.3))
 }
 

@@ -119,6 +119,10 @@ show("t10c")
 show("t10d")
 ```
 
+```{r t10e}
+show("t10e")
+```
+
 ```{r concfig, fig.height = 4}
 if (!is.null(res$tables$t10a)) plot_concentration(res, "outcome")
 ```

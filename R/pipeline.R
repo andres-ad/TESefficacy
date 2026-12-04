@@ -19,7 +19,9 @@ default_settings <- function() {
     conc_name = "lumefantrine", # analyte name used in tables and figures
     conc_unit = "\u00b5g/mL",
     conc_threshold = 0.2,       # threshold in conc_unit (NA = no threshold analysis)
-    conc_lloq = NA              # if set, BLQ values are imputed as LLOQ/2
+    conc_lloq = NA,             # if set, BLQ values are imputed as LLOQ/2
+    conc_mvr_pop = "acpr",      # multivariable model: "acpr" (ACPR only) or "all" (adjusted for outcome)
+    conc_covariates = c("dose", "waz", "age")  # also available: "sex"
   )
 }
 
@@ -77,8 +79,8 @@ recurrence_table <- function(prep) {
 method_labels <- function(prep = NULL) {
   lab <- if (!is.null(prep$match)) attr(prep$match, "labels") else c(loose = "2/3", strict = "3/3")
   c(uncorrected = "Uncorrected",
-    who_2of3 = paste0("WHO ", lab[["loose"]], " match counting"),
-    who_3of3 = paste0("WHO ", lab[["strict"]], " match counting"),
+    who_2of3 = paste0("WHO ", lab[["loose"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (loose rule)" else ""),
+    who_3of3 = paste0("WHO ", lab[["strict"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (strict rule)" else ""),
     lab_2of3 = "Laboratory 2/3 call",
     lab_3of3 = "Laboratory 3/3 call",
     malrebay = "Bayesian (MalReBay)",
@@ -109,7 +111,7 @@ build_methods <- function(prep) {
 compute_efficacy <- function(prep, methods = build_methods(prep)) {
   s <- prep$settings
   prim <- efficacy_table(prep$who, methods, "any", s$early_day, s$ind, s$n_draws)
-  pm <- if (s$primary_method %in% names(methods)) methods[s$primary_method] else methods[1]
+  pm <- if (s$primary_method %in% names(methods)) methods[s$primary_method] else if (length(methods)) methods[1] else list()
   sec <- efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws)
   list(primary = prim, secondary = sec)
 }

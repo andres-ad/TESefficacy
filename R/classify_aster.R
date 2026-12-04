@@ -72,22 +72,27 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     dfgen <- unique(dfgen[, c("smp_id", "locus", "allele")])
     dsmp <- dcifer::formatDat(dfgen, svar = "smp_id", lvar = "locus", avar = "allele")
     sg <- sg[match(names(dsmp), sg$smp_id), ]
-    coi <- dcifer::getCOI(dsmp, lrank = 2)
+    nloc <- length(unique(dfgen$locus))
+    coi <- dcifer::getCOI(dsmp, lrank = min(2, nloc))   # second-highest allele count (highest if one locus)
+    coi[is.na(coi) | coi < 1] <- 1
     is0 <- sg$day == 0
     afreq <- dcifer::calcAfreq(dsmp[is0], coi[is0], tol = 1e-5)
     upd <- dcifer::matchAfreq(dsmp, afreq, minfreq = 1 / sum(coi) / 10)
     dsmp <- upd$dsmp; afreq <- upd$afreq
-    rbg <- if (sum(is0) > 2) {
+    # background relatedness (0 if it cannot be estimated, e.g. one locus or few samples)
+    rbg <- if (sum(is0) > 2) tryCatch({
       rh <- dcifer::ibdDat(dsmp[is0], coi[is0], afreq, pval = FALSE)
       mean(rh, na.rm = TRUE)
-    } else 0
-    if (!is.finite(rbg)) rbg <- 0
+    }, error = function(e) NA_real_) else NA_real_
+    rbg_estimated <- is.finite(rbg)
+    if (!rbg_estimated) rbg <- 0
     # detection probability
     dens <- sg$pcr_density
     micro <- vl$parasitemia[match(paste(sg$id, sg$day), paste(vl$id, vl$day))]
     dens[is.na(dens)] <- micro[is.na(dens)]
     sg$pdet <- .pdet_from_density(dens, pdet)
-    params[[g]] <- list(n_day0 = sum(is0), rbg = rbg, mean_coi_day0 = mean(coi[is0]))
+    params[[g]] <- list(n_day0 = sum(is0), n_loci = nloc, rbg = rbg, rbg_estimated = rbg_estimated,
+                        mean_coi_day0 = mean(coi[is0]))
 
     # failure-rate prior per arm
     for (a in unique(who$arm[who$id %in% pp_g$id])) {

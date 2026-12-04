@@ -23,6 +23,12 @@
                     pt = "Os dias das visitas n\u00e3o s\u00e3o crescentes (%s)"),
   no_end_visit  = c(en = "Drug %s has %s days of follow-up but there is no visit column %s; add the columns for that visit",
                     pt = "O f\u00e1rmaco %s tem %s dias de seguimento mas n\u00e3o existe a coluna da visita %s; acrescente as colunas dessa visita"),
+  positivity_only = c(en = "Some parasitaemias are recorded as positive without density: density-based ETF criteria (day 2 > day 0, day 3 >= 25%% of day 0) cannot be evaluated for them",
+                      pt = "Algumas parasitemias est\u00e3o registadas como positivas sem densidade: os crit\u00e9rios de ETF baseados na densidade (dia 2 > dia 0, dia 3 >= 25%% do dia 0) n\u00e3o podem ser avaliados"),
+  no_fever      = c(en = "No fever or temperature data: late failures cannot be classified as LCF (all are LPF) and the secondary outcome is not informative",
+                    pt = "Sem dados de febre ou temperatura: as fal\u00eancias tardias n\u00e3o podem ser classificadas como LCF (todas s\u00e3o LPF) e o desfecho secund\u00e1rio n\u00e3o \u00e9 informativo"),
+  no_optional   = c(en = "Column %s is empty or missing: the corresponding baseline results are not computed",
+                    pt = "A coluna %s est\u00e1 vazia ou em falta: os resultados basais correspondentes n\u00e3o s\u00e3o calculados"),
   no_d0_para    = c(en = "No day 0 parasitaemia",
                     pt = "Sem parasitemia no dia 0"),
   unknown_lang  = c(en = "Could not recognise the column names (neither the English nor the Portuguese template)",
@@ -182,6 +188,22 @@ clinical_from_df <- function(raw, drugs = default_drugs(), lang = NULL, file = "
                                          .msg("bad_excl", mlang, df$exclusion_code[i]))
   df$exclusion_code <- ex
 
+  # site optional: single-site studies
+  if (all(is.na(df$site))) df$site <- "All"
+  df$site[is.na(df$site)] <- "Unknown"
+  # parasitaemia recorded as positivity only (pos/neg)
+  pos_words <- c("pos", "positive", "positivo", "positiva", "+", "yes", "sim", "si")
+  neg_words <- c("neg", "negative", "negativo", "negativa", "-", "no", "n\u00e3o", "nao")
+  pos_flag <- list()
+  for (v in vis_ids) {
+    k <- paste0("parasitemia_", v)
+    x <- tolower(trimws(as.character(df[[k]])))
+    pos_flag[[v]] <- x %in% pos_words
+    df[[k]][x %in% neg_words] <- "0"
+    df[[k]][pos_flag[[v]]] <- NA
+  }
+  if (any(unlist(pos_flag))) issues <- .add_issue(issues, "info", file, message = .msg("positivity_only", mlang))
+
   # numeric columns
   num_keys <- dict$key[dict$type == "numeric"]
   for (k in num_keys) {
@@ -207,6 +229,10 @@ clinical_from_df <- function(raw, drugs = default_drugs(), lang = NULL, file = "
   }
   df$enrol_date <- .as_date(df$enrol_date)
 
+  for (v in vis_ids) {
+    p <- df[[paste0("parasitemia_", v)]]
+    df[[paste0("positive_", v)]] <- pos_flag[[v]] | (!is.na(p) & p > 0)
+  }
   # derive fever from temperature when fever missing
   vis <- tes_visits(vis_ids)
   for (v in vis$visit) {
@@ -231,6 +257,14 @@ clinical_from_df <- function(raw, drugs = default_drugs(), lang = NULL, file = "
       issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], NA,
                            .msg("day_order", mlang, paste(d, collapse = ", ")))
     }
+  }
+  # informative notes on missing optional data
+  fev_cols <- paste0(rep(c("fever_", "temperature_"), each = length(vis_ids)), vis_ids)
+  if (all(is.na(unlist(df[, intersect(fev_cols, names(df))])))) {
+    issues <- .add_issue(issues, "info", file, message = .msg("no_fever", mlang))
+  }
+  for (k in c("age_years", "sex", "weight_kg")) if (all(is.na(df[[k]]))) {
+    issues <- .add_issue(issues, "info", file, column = hdr(k), message = .msg("no_optional", mlang, hdr(k)))
   }
   # every drug's last day of follow-up must be a scheduled visit
   for (d in intersect(unique(df$drug), drugs$drug)) {

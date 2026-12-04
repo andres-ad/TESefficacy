@@ -16,12 +16,17 @@ visits_long <- function(clin) {
       fever = clin[[paste0("fever_", v)]],
       danger = clin[[paste0("danger_", v)]],
       hb = clin[[paste0("hb_", v)]],
+      positive = if (!is.null(clin[[paste0("positive_", v)]])) clin[[paste0("positive_", v)]] else
+        !is.na(clin[[paste0("parasitemia_", v)]]) & clin[[paste0("parasitemia_", v)]] > 0,
       stringsAsFactors = FALSE
     )
-    has <- !is.na(d$parasitemia) | !is.na(d$fever)
+    if (is.null(d$parasitemia)) d$parasitemia <- NA_real_
+    if (is.null(d$positive)) d$positive <- FALSE
+    d$positive[is.na(d$positive)] <- FALSE
+    has <- !is.na(d$parasitemia) | !is.na(d$fever) | d$positive
     if (vis$scheduled[j]) d$day[is.na(d$day) & has] <- vis$nominal[j]
     d$event_day <- if (vis$scheduled[j]) vis$nominal[j] else d$day
-    d[!is.na(d$day) & (!is.na(d$parasitemia) | !is.na(d$fever)), , drop = FALSE]
+    d[!is.na(d$day) & (!is.na(d$parasitemia) | !is.na(d$fever) | d$positive), , drop = FALSE]
   }))
 }
 
@@ -47,6 +52,7 @@ classify_who <- function(clin, drugs = default_drugs()) {
     getf <- function(vis) { x <- v$fever[v$visit == vis]; length(x) > 0 && isTRUE(x[1] == 1) }
     getd <- function(vis) { x <- v$danger[v$visit == vis]; length(x) > 0 && isTRUE(x[1] == 1) }
     pos <- function(x) !is.na(x) & x > 0
+    ispos <- function(vis) { x <- v$positive[v$visit == vis]; length(x) > 0 && isTRUE(x[1]) }
     p0 <- getp("d0"); p2 <- getp("d2"); p3 <- getp("d3")
     last_visit <- if (nrow(v)) max(v$day, na.rm = TRUE) else 0
     if (!is.finite(last_visit)) last_visit <- 0
@@ -62,10 +68,10 @@ classify_who <- function(clin, drugs = default_drugs()) {
       etf_days <- c()
       reasons <- c()
       if (pos(p2) && !is.na(p0) && p2 > p0) { etf_days <- c(etf_days, 2); reasons <- c(reasons, "D2 > D0") }
-      if (pos(p3) && getf("d3")) { etf_days <- c(etf_days, 3); reasons <- c(reasons, "D3 parasitaemia with fever") }
+      if (ispos("d3") && getf("d3")) { etf_days <- c(etf_days, 3); reasons <- c(reasons, "D3 parasitaemia with fever") }
       if (pos(p3) && !is.na(p0) && p3 >= 0.25 * p0) { etf_days <- c(etf_days, 3); reasons <- c(reasons, "D3 >= 25% of D0") }
       for (vv in c("d1", "d2", "d3")) {
-        if (pos(getp(vv)) && getd(vv)) {
+        if (ispos(vv) && getd(vv)) {
           etf_days <- c(etf_days, as.numeric(sub("d", "", vv))); reasons <- c(reasons, "Danger signs D1-D3")
         }
       }
@@ -73,7 +79,7 @@ classify_who <- function(clin, drugs = default_drugs()) {
         res$who_class <- "ETF"; res$failure_day <- min(etf_days)
         res$etf_reason <- paste(unique(reasons), collapse = "; ")
       } else {
-        late <- v[!is.na(v$event_day) & v$event_day <= ed & pos(v$parasitemia), , drop = FALSE]
+        late <- v[!is.na(v$event_day) & v$event_day <= ed & v$positive, , drop = FALSE]
         if (nrow(late)) {
           febrile <- (late$fever %in% 1) | (late$danger %in% 1)
           lcf_days <- late$event_day[febrile & late$event_day >= 4]

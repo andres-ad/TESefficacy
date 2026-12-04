@@ -9,8 +9,9 @@ R package and Shiny app for the analysis of antimalarial therapeutic efficacy st
   - **ASTER** with [asterTES](https://github.com/EPPIcenter/asterTES) and [dcifer](https://github.com/EPPIcenter/dcifer).
 - **Efficacy**: per-protocol and Kaplan-Meier, uncorrected and PCR-corrected for each method, by site and drug; secondary outcome against clinical failure (ETF + LCF).
 - **Baseline**: weight-for-age z-scores (WHO standards), artemisinin dose (mg/kg/day) from weight bands, plausibility checks.
-- **Day 7 drug concentration** sub-analysis (drug, analyte, unit and threshold configurable; default lumefantrine in AL arms).
+- **Day 7 drug concentration** sub-analysis (drug, analyte, unit and threshold configurable; default lumefantrine in AL arms), including a **multivariable regression** of log concentration on site adjusted for dose (mg/kg/day), nutritional status (WAZ), age and optionally sex (crude and adjusted geometric mean ratios, global test for site).
 - **Input templates** in English and Portuguese; **outputs** as HTML/Word report, Excel tables, figures and patient-level CSV.
+- **Robust to missing data**: only patient code, drug and visit parasitaemia are required. Without genotypes the analysis is uncorrected; without age/sex/weight, haemoglobin, fever, qPCR density, concentrations or dates the corresponding results are skipped or adapted, with a note in the data checks. Parasitaemia can be recorded as `pos`/`neg` when densities are not available.
 - **Study-agnostic**: any sites and drugs (drug table and dosing bands are editable), any follow-up length (visits are detected from the column names, e.g. `d63`, `u4`), capillary electrophoresis or amplicon sequencing (any marker panel, declared in the Markers sheet).
 
 ## Installation
