@@ -16,12 +16,17 @@ malrebay_available <- function() {
     x <- alleles[alleles$marker == m, ]
     if (!nrow(x)) 0 else max(table(paste(x$id, x$day)))
   })
+  # categorical alleles (e.g. amplicon sequences) get short identifiers per marker: <marker>-1, <marker>-2, ...
+  is_exact <- sapply(mk, function(m) markers$binning_method[match(m, markers$marker)] == "exact", simplify = FALSE)
+  ids <- sapply(mk, function(m) { u <- sort(unique(alleles$allele[alleles$marker == m])); stats::setNames(paste0(m, "-", seq_along(u)), u) },
+                simplify = FALSE)
   rows <- lapply(seq_len(nrow(samples)), function(i) {
     a <- alleles[alleles$id == samples$id[i] & alleles$day == samples$day[i], ]
     r <- list(PatientID = samples$id[i], Day = samples$day[i], Site = site_of[[samples$id[i]]])
     for (m in mk) {
-      v <- if (all(is.na(a$size[a$marker == m]))) sort(a$allele[a$marker == m]) else sort(a$size[a$marker == m])
-      for (q in seq_len(maxn[[m]])) r[[paste0(m, "_", q)]] <- if (q <= length(v)) v[q] else NA
+      ex <- is_exact[[m]]
+      v <- if (ex) sort(ids[[m]][a$allele[a$marker == m]]) else sort(a$size[a$marker == m])
+      for (q in seq_len(maxn[[m]])) r[[paste0(m, if (ex) "_allele_" else "_", q)]] <- if (q <= length(v)) unname(v[q]) else NA
     }
     as.data.frame(r, check.names = FALSE, stringsAsFactors = FALSE)
   })

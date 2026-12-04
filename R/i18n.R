@@ -36,12 +36,12 @@
   "Female, n/N (%)", "Sexo feminino, n/N (%)", "WAZ available, n", "Z-score peso-para-idade dispon\u00edvel, n",
   "Age (years)", "Idade (anos)", "Weight (kg)", "Peso (kg)", "Weight-for-age z-score", "Z-score peso-para-idade",
   "Artemisinin dose (mg/kg/day)", "Dose de artemisinina (mg/kg/dia)",
-  "Parasitaemia, geometric mean (/\u00b5L)", "Parasitemia, m\u00e9dia geom\u00e9trica (/\u00b5L)",
-  "Haemoglobin (g/dL)", "Hemoglobina (g/dL)", "Parasitaemia (/\u00b5L)", "Parasitemia (/\u00b5L)",
+  "Parasitaemia, geometric mean (parasites/\u00b5L)", "Parasitemia, m\u00e9dia geom\u00e9trica (parasitas/\u00b5L)",
+  "Haemoglobin (g/dL)", "Hemoglobina (g/dL)", "Parasitaemia (parasites/\u00b5L)", "Parasitemia (parasitas/\u00b5L)",
   "Artemisinin dose: mg of the artemisinin component per kg per day, estimated from day 0 weight and the protocol weight bands (assumes protocol dosing).",
   "Dose de artemisinina: mg do componente artemisinina por kg por dia, estimada a partir do peso no dia 0 e das faixas de peso do protocolo (pressup\u00f5e a posologia do protocolo).",
   # ---- table 3
-  "Table 3. Proportion of negative slides on days 2 and 3", "Tabela 3. Propor\u00e7\u00e3o de l\u00e2minas negativas nos dias 2 e 3",
+  "LFU: lost to follow-up", "LFU: perdidos no seguimento",
   "Negative n/N, % (95% CI, Clopper-Pearson). Denominator: patients with a slide read on that day.",
   "Negativas n/N, % (IC95%, Clopper-Pearson). Denominador: pacientes com l\u00e2mina lida nesse dia.",
   # ---- table 4
@@ -71,6 +71,10 @@
   "Desfecho secund\u00e1rio: s\u00f3 FTP e FCT s\u00e3o falhas. Os pacientes com FPT s\u00e3o exclu\u00eddos da an\u00e1lise por protocolo e censurados no dia da recorr\u00eancia na an\u00e1lise de Kaplan-Meier.",
   # ---- tables 8-9
   "Table 8. Classification of late treatment failures by method", "Tabela 8. Classifica\u00e7\u00e3o das falhas terap\u00eauticas tardias por m\u00e9todo",
+  "Loci matching", "Loci coincidentes",
+  "site", "local", "arm", "bra\u00e7o", "dose (mg/kg/day)", "dose (mg/kg/dia)", "age", "idade", "sex", "sexo", "outcome", "desfecho",
+  "Collinearity: GVIF^(1/(2 df)), generalised variance inflation factor of each variable in the adjusted model; values above 2.2 (equivalent to VIF > 5) indicate relevant collinearity.",
+  "Colinearidade: GVIF^(1/(2 gl)), factor de infla\u00e7\u00e3o da vari\u00e2ncia generalizado de cada vari\u00e1vel no modelo ajustado; valores acima de 2,2 (equivalente a VIF > 5) indicam colinearidade relevante.",
   "Per-locus calls: R, allele shared between day 0 and recurrence; NI, no shared allele; IND, locus not typed in one of the samples.",
   "Resultados por locus: R, alelo partilhado entre o dia 0 e a recorr\u00eancia; NI, sem alelo partilhado; IND, locus n\u00e3o tipado numa das amostras.",
   "P(R): posterior probability of recrudescence.", "P(R): probabilidade posterior de recrudesc\u00eancia.",
@@ -144,6 +148,15 @@
   "^WHO ([0-9]+/[0-9]+) match counting \\(loose rule\\)$", "OMS \\1 (contagem de correspond\u00eancias, regra ampla)",
   "^WHO ([0-9]+/[0-9]+) match counting \\(strict rule\\)$", "OMS \\1 (contagem de correspond\u00eancias, regra estrita)",
   "^WHO ([0-9]+/[0-9]+) match counting$", "OMS \\1 (contagem de correspond\u00eancias)",
+  "^Adjusted model: (.*)\\.$", "Modelo ajustado: \\1.",
+  "^Table 3\\. Proportion of negative slides on day ([0-9]+)$", "Tabela 3. Propor\u00e7\u00e3o de l\u00e2minas negativas no dia \\1",
+  "^Table 3\\. Proportion of negative slides on days (.*) and ([0-9]+)$", "Tabela 3. Propor\u00e7\u00e3o de l\u00e2minas negativas nos dias \\1 e \\2",
+  "^Withdrawn or lost to follow-up \\((.*)\\)$", "Retirados do estudo ou perdidos no seguimento (\\1)",
+  "^Withdrawn \\((.*)\\)$", "Retirados do estudo (\\1)",
+  "^\u2003(Lost to follow-up|Withdrawal of consent|Protocol violation|Non-falciparum species)$", "\u2003\\1",
+  "^Possible collinearity: (.*)\\.$", "Poss\u00edvel colinearidade: \\1.",
+  "^Match counting \\((.*) of loci\\)$", "Contagem de correspond\u00eancias (\\1 dos loci)",
+  "^Loci typed in both samples that share an allele: matching / typed\\.$", "Loci tipados nas duas amostras que partilham um alelo: coincidentes / tipados.",
   "^Recurrences classified with: (.*)\\.$", "Recorr\u00eancias classificadas com: \\1.",
   "^Recurrences classified with: (.*) \\(posterior probability >= (.*) shown as recrudescence\\)\\.$",
   "Recorr\u00eancias classificadas com: \\1 (probabilidade posterior >= \\2 apresentada como recrudesc\u00eancia).",
@@ -193,7 +206,7 @@
   "^Not included \\(no data or no variation\\): (.*)\\.$", "N\u00e3o inclu\u00eddas (sem dados ou sem varia\u00e7\u00e3o): \\1."
 )
 
-.tr_recursive <- c("^PCR-corrected: (.*)$", "^Per protocol: (.*)$", "^Kaplan-Meier: (.*)$",
+.tr_recursive <- c("^\u2003(Lost to follow-up|Withdrawal of consent|Protocol violation|Non-falciparum species)$", "^PCR-corrected: (.*)$", "^Per protocol: (.*)$", "^Kaplan-Meier: (.*)$",
                    "^Recurrences classified with: (.*)\\.$",
                    "^Recurrences classified with: (.*) \\(posterior probability >= (.*) shown as recrudescence\\)\\.$",
                    "^Percentages of all late treatment failures in the arm\\. Recurrences classified with: (.*)\\.$",

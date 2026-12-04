@@ -40,6 +40,7 @@ app_ui <- function() {
           .dl("tpl_geno", "tpl_geno", class = "btn-sm mb-1"),
           .dl("tpl_conc", "tpl_conc", class = "btn-sm mb-1"),
           .dl("tpl_drugs", "tpl_drugs", class = "btn-sm mb-1"),
+          .dl("tpl_samples", "tpl_samples", class = "btn-sm mb-1"),
           shiny::helpText(.t("tpl_help"))
         ),
         bslib::card(
@@ -47,9 +48,11 @@ app_ui <- function() {
           shiny::helpText(.t("upload_help")),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .file("f_clin", "f_clin", c(".xlsx", ".xls", ".csv")),
-            .file("f_geno", "f_geno", c(".xlsx", ".xls", ".csv")),
+            .file("f_geno", "f_geno", c(".xlsx", ".xls", ".csv", ".txt", ".tsv")),
             .file("f_conc", "f_conc", c(".xlsx", ".xls", ".csv")),
-            .file("f_drugs", "f_drugs", ".xlsx")
+            .file("f_drugs", "f_drugs", ".xlsx"),
+            .file("f_samples", "f_samples", c(".xlsx", ".xls", ".csv", ".txt", ".tsv")),
+            shiny::radioButtons("amp_col", .t("amp_col"), c("pseudocigar_masked", "asv_masked", "asv"), inline = TRUE)
           ),
           shiny::div(
             shiny::actionButton("load", .t("load"), class = "btn-primary"),
@@ -102,6 +105,11 @@ app_ui <- function() {
             .num_in("tol_msp", "msp1/msp2/glurp (bp)", 2, min = 0, step = 1),
             .num_in("tol_micro", .t("tol_micro"), 3, min = 0, step = 1)),
           shiny::div(DT::DTOutput("markers_tab")),
+          shiny::h6(.t("many_loci")),
+          bslib::layout_columns(fill = FALSE, col_widths = c(4, 4, 4),
+            .num_in("match_strict", .t("strict_pct"), s$match_strict_pct, min = 50, max = 100, step = 1),
+            .num_in("match_loose", .t("loose_pct"), s$match_loose_pct, min = 50, max = 100, step = 1),
+            .num_in("match_min_typed", .t("min_typed_pct"), s$match_min_typed_pct, min = 0, max = 100, step = 5)),
           shiny::h6("MalReBay (MCMC)"),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("mcmc_chains", .t("chains"), s$mcmc$n_chains, min = 1),
@@ -166,9 +174,20 @@ app_ui <- function() {
       bslib::navset_card_tab(
         bslib::nav_panel(.t("tables"),
                          shiny::div(class = "d-flex gap-2 align-items-end",
-                                    shiny::selectInput("tab_id", NULL, choices = NULL, width = "60%"),
+                                    shiny::selectInput("tab_id", NULL, choices = NULL, width = "50%"),
                                     .dl("tab_xlsx", "Excel", class = "btn-sm mb-3"),
-                                    .dl("tab_docx", "Word", class = "btn-sm mb-3")),
+                                    .dl("tab_docx", "Word", class = "btn-sm mb-3"),
+                                    .dl("tab_pdf", "PDF", class = "btn-sm mb-3"),
+                                    .dl("tab_png", "PNG", class = "btn-sm mb-3")),
+                         shiny::conditionalPanel("input.tab_id == 't1'", class = "border rounded p-2 mb-2",
+                           shiny::checkboxGroupInput("t1_rows", .t("t1_rows"), inline = TRUE, selected = c("LFU", "WTH", "VIO", "SPP"),
+                             choiceNames = list("LFU", "WTH", "VIO", "SPP"), choiceValues = c("LFU", "WTH", "VIO", "SPP")),
+                           shiny::checkboxGroupInput("t1_group", .t("t1_group"), inline = TRUE, selected = character(),
+                             choiceNames = list("LFU", "WTH", "VIO", "SPP"), choiceValues = c("LFU", "WTH", "VIO", "SPP")),
+                           shiny::helpText(class = "mb-0", .t("t1_help"))),
+                         shiny::conditionalPanel("input.tab_id == 't3'", class = "border rounded p-2 mb-2",
+                           shiny::checkboxGroupInput("t3_days", .t("t3_days"), inline = TRUE, selected = c("2", "3"),
+                             choiceNames = list("1", "2", "3"), choiceValues = c("1", "2", "3"))),
                          shiny::uiOutput("tab_html")),
         bslib::nav_panel(.t("eff_by_method"),
                          shiny::div(class = "d-flex gap-2",
@@ -225,6 +244,7 @@ app_server <- function(input, output, session) {
   shiny::observeEvent(lang(), {
     session$sendCustomMessage("tes-i18n", .ui_message(lang()))
     if (lang() %in% c("en", "pt")) shiny::updateRadioButtons(session, "output_lang", selected = lang())
+    shiny::updateRadioButtons(session, "tpl_lang", selected = if (lang() == "pt") "pt" else "en")
   })
 
   # ---- templates
@@ -232,7 +252,7 @@ app_server <- function(input, output, session) {
     filename = function() paste0("TES_template_", type, "_", input$tpl_lang, ".xlsx"),
     content = function(file) write_template(type, file, input$tpl_lang))
   output$tpl_clin <- tpl("clinical"); output$tpl_geno <- tpl("genotypes")
-  output$tpl_conc <- tpl("concentration"); output$tpl_drugs <- tpl("drugs")
+  output$tpl_conc <- tpl("concentration"); output$tpl_drugs <- tpl("drugs"); output$tpl_samples <- tpl("ampseq_samples")
 
   # ---- loading
   shiny::observeEvent(input$load, {
@@ -242,8 +262,18 @@ app_server <- function(input, output, session) {
       cl <- clinical_from_df(.read_any(input$f_clin$datapath), rv$drugs, file = input$f_clin$name)
       ids <- cl$data$id
       ge <- if (!is.null(input$f_geno)) {
-        mk <- merge_markers(default_markers(), read_markers_sheet(input$f_geno$datapath))
-        genotypes_from_df(.read_any(input$f_geno$datapath), mk, ids, file = input$f_geno$name)
+        graw <- .read_any(input$f_geno$datapath)
+        if (is_ampseq_alleles(graw)) {
+          if (is.null(input$f_samples)) stop(U("amp_need_sheet"))
+          conv <- ampseq_to_long(graw, .read_any(input$f_samples$datapath), input$amp_col, lang = cl$lang, file = input$f_geno$name)
+          if (is.null(conv$data)) list(samples = NULL, alleles = NULL, issues = conv$issues) else {
+            g <- genotypes_from_df(conv$data, default_markers(), ids, lang = cl$lang, file = input$f_geno$name)
+            g$issues <- rbind(conv$issues, g$issues); g
+          }
+        } else {
+          mk <- merge_markers(default_markers(), read_markers_sheet(input$f_geno$datapath))
+          genotypes_from_df(graw, mk, ids, file = input$f_geno$name)
+        }
       }
       lu <- if (!is.null(input$f_conc)) concentration_from_df(.read_any(input$f_conc$datapath), ids, file = input$f_conc$name)
       list(cl = cl, ge = ge, lu = lu)
@@ -313,6 +343,8 @@ app_server <- function(input, output, session) {
   settings <- shiny::reactive({
     s <- default_settings()
     s$early_day <- input$early_day; s$ind <- input$ind; s$group <- input$group
+    for (k in c("match_strict", "match_loose", "match_min_typed")) if (!is.null(input[[k]]) && !is.na(input[[k]]))
+      s[[paste0(k, "_pct")]] <- input[[k]]
     if (!is.null(input$output_lang)) s$output_lang <- input$output_lang
     s$n_draws <- input$n_draws; s$primary_method <- input$primary_method
     s$prob_threshold <- input$prob_threshold
@@ -345,7 +377,7 @@ app_server <- function(input, output, session) {
   mr_key <- shiny::reactive({ p <- prep(); shiny::req(p)
     paste(deparse(list(p$pairs, markers(), settings()[c("group", "mcmc", "early_day")])), collapse = "") })
   ast_key <- shiny::reactive({ p <- prep(); shiny::req(p)
-    paste(deparse(list(p$pairs, markers(), settings()[c("group", "pdet", "aster_prior", "aster_posterior", "early_day",
+    paste(deparse(list(p$pairs, markers(), attr(p$match, "thresholds"), settings()[c("group", "pdet", "aster_prior", "aster_posterior", "early_day",
                                                          "aster_add_new", "aster_min_d0")])), collapse = "") })
   output$aster_params <- DT::renderDT({
     shiny::req(rv$ast$params)
@@ -358,7 +390,16 @@ app_server <- function(input, output, session) {
                   colnames = U(c("col_group", "col_n_d0", "col_new_added", "col_coi", "col_rbg")))
   })
 
+  # table display options only rebuild the tables, not the efficacy estimates
   res <- shiny::reactive({
+    r <- res_core()
+    r$settings$t1_rows <- if (is.null(input$t1_rows)) character() else input$t1_rows
+    r$settings$t1_group <- if (is.null(input$t1_group)) character() else input$t1_group
+    r$settings$t3_days <- if (is.null(input$t3_days)) c(2, 3) else as.numeric(input$t3_days)
+    r$tables <- build_tables(r)
+    r
+  })
+  res_core <- shiny::reactive({
     p <- prep(); shiny::req(p)
     if (!is.null(rv$mr) && identical(rv$mr_key, mr_key())) p$malrebay <- rv$mr
     if (!is.null(rv$ast) && identical(rv$ast_key, ast_key())) p$aster <- rv$ast
@@ -367,8 +408,8 @@ app_server <- function(input, output, session) {
 
   shiny::observe({
     r <- res()
-    who <- if (lang() == "en") "WHO" else "OMS"
-    ch <- setNames(c("who_2of3", "who_3of3"), paste(who, c("2/3", "3/3")))
+    ml <- method_labels(r)
+    ch <- setNames(c("who_2of3", "who_3of3"), ml[c("who_2of3", "who_3of3")])
     if (!is.null(r$malrebay)) ch <- c(ch, "MalReBay" = "malrebay")
     if (!is.null(r$aster)) ch <- c(ch, "ASTER" = "aster")
     sel <- if (shiny::isolate(input$primary_method) %in% ch) shiny::isolate(input$primary_method) else ch[[1]]
@@ -510,13 +551,15 @@ app_server <- function(input, output, session) {
   output$fig_cf_pdf <- fig_dl(cf_p, "failure_vs_concentration", "pdf", 8, 4)
   output$fig_cf_png <- fig_dl(cf_p, "failure_vs_concentration", "png", 8, 4)
   output$fig_forest_pdf <- fig_dl(forest_p, "forest", "pdf", 8, 6); output$fig_forest_png <- fig_dl(forest_p, "forest", "png", 8, 6)
-  output$fig_km_pdf <- fig_dl(km_p, "km", "pdf", 8, 6); output$fig_km_png <- fig_dl(km_p, "km", "png", 8, 6)
+  km_dl <- function(fmt) shiny::downloadHandler(filename = function() paste0("TES_km.", fmt),
+    content = function(file) save_figure(km_p(), file, 9, .km_height(res()), fmt))
+  output$fig_km_pdf <- km_dl("pdf"); output$fig_km_png <- km_dl("png")
   output$fig_conc_pdf <- fig_dl(conc_p, "concentration", "pdf", 7, 4.5); output$fig_conc_png <- fig_dl(conc_p, "concentration", "png", 7, 4.5)
   output$fig_prob_pdf <- fig_dl(prob_p, "recurrence_probabilities", "pdf", 8, 9); output$fig_prob_png <- fig_dl(prob_p, "recurrence_probabilities", "png", 8, 9)
   tab_dl <- function(ext) shiny::downloadHandler(
     filename = function() paste0("TES_", input$tab_id, ".", ext),
     content = function(file) { r <- res(); export_table(r$tables[[input$tab_id]], file, arm_order(r$who, r$drugs)) })
-  output$tab_xlsx <- tab_dl("xlsx"); output$tab_docx <- tab_dl("docx")
+  output$tab_xlsx <- tab_dl("xlsx"); output$tab_docx <- tab_dl("docx"); output$tab_pdf <- tab_dl("pdf"); output$tab_png <- tab_dl("png")
 
   # ---- downloads
   stamp <- function() format(Sys.time(), "%Y%m%d_%H%M")

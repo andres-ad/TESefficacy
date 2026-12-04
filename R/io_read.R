@@ -49,6 +49,20 @@
                       pt = "O alelo '%s' na coluna %s n\u00e3o \u00e9 um n\u00famero (marcador de tamanho de fragmento); ignorado. Declare o marcador como 'exact' na folha Marcadores se os alelos forem categ\u00f3ricos"),
   geno_exact_marker = c(en = "Marker %s has non-numeric alleles: treated as a categorical marker (exact matching, e.g. amplicon sequencing)",
                         pt = "O marcador %s tem alelos n\u00e3o num\u00e9ricos: tratado como marcador categ\u00f3rico (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)"),
+  geno_exact_markers = c(en = "%d loci have non-numeric alleles and are treated as categorical (exact matching, e.g. amplicon sequencing)",
+                         pt = "%d loci t\u00eam alelos n\u00e3o num\u00e9ricos e s\u00e3o tratados como categ\u00f3ricos (correspond\u00eancia exata, por exemplo sequencia\u00e7\u00e3o de amplic\u00f5es)"),
+  geno_unknown_numeric = c(en = "Loci with numeric alleles not in the marker table (ignored; add them to the Markers sheet with a tolerance): %s",
+                           pt = "Loci com alelos num\u00e9ricos que n\u00e3o est\u00e3o na tabela de marcadores (ignorados; adicione-os \u00e0 folha Marcadores com uma toler\u00e2ncia): %s"),
+  amp_no_sheet = c(en = "Amplicon sequencing allele file: a sample sheet (sample_name, id, day) is needed to link samples to patients and days",
+                   pt = "Ficheiro de alelos de sequencia\u00e7\u00e3o de amplic\u00f5es: \u00e9 necess\u00e1ria uma folha de amostras (sample_name, id, day) para ligar as amostras aos pacientes e dias"),
+  amp_bad_col = c(en = "Allele column '%s' is not in the allele file; available: %s",
+                  pt = "A coluna de alelos '%s' n\u00e3o existe no ficheiro de alelos; dispon\u00edveis: %s"),
+  amp_unmapped = c(en = "%d samples in the allele file are not in the sample sheet (ignored, e.g. controls): %s",
+                   pt = "%d amostras do ficheiro de alelos n\u00e3o est\u00e3o na folha de amostras (ignoradas, por exemplo controlos): %s"),
+  amp_no_alleles = c(en = "Sample %s (patient %s, day %s) is in the sample sheet but has no alleles in the allele file",
+                     pt = "A amostra %s (paciente %s, dia %s) est\u00e1 na folha de amostras mas n\u00e3o tem alelos no ficheiro de alelos"),
+  amp_replicates = c(en = "Patient %s, day %s has several samples (%s): their alleles are combined",
+                     pt = "O paciente %s, dia %s tem v\u00e1rias amostras (%s): os seus alelos s\u00e3o combinados"),
   geno_unknown_marker = c(en = "Columns not recognised as markers (ignored): %s",
                           pt = "Colunas n\u00e3o reconhecidas como marcadores (ignoradas): %s"),
   conc_unknown_id = c(en = "Patient %s in the concentration file is not in the clinical file",
@@ -76,7 +90,8 @@
 .read_any <- function(path, sheet = NULL) {
   ext <- tolower(tools::file_ext(path))
   if (ext %in% c("csv", "txt", "tsv")) {
-    sep <- if (ext == "tsv") "\t" else ","
+    first <- readLines(path, n = 1, warn = FALSE)
+    sep <- if (ext == "tsv" || grepl("\t", first)) "\t" else if (grepl(";", first) && !grepl(",", first)) ";" else ","
     df <- utils::read.csv(path, sep = sep, colClasses = "character", check.names = FALSE,
                           na.strings = c("", "NA"), encoding = "UTF-8", strip.white = TRUE)
   } else {
@@ -342,6 +357,7 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
   dict <- genotype_dictionary()
   # laboratory 2/3 and 3/3 calls of older templates are ignored
   raw <- raw[, !grepl("^lab[_ ]?[23]\\s*(of|de|_)\\s*3$", trimws(tolower(names(raw)))), drop = FALSE]
+  names(raw)[tolower(names(raw)) %in% c("target_name", "target", "alvo")] <- "locus"
   st <- .standardise_names(raw, dict)
   df <- st$df
   mlang <- if (is.null(lang)) ifelse(is.na(st$lang), "en", st$lang) else lang
@@ -350,46 +366,78 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
     issues <- .add_issue(issues, "error", file, column = m, message = .msg("missing_col", mlang, m))
   }
   if (any(issues$level == "error")) return(list(samples = NULL, alleles = NULL, issues = issues, lang = mlang))
+  is_long <- all(c("locus", "allele") %in% names(df))
   for (k in setdiff(dict$key, names(df))) df[[k]] <- NA_character_
   df <- df[!is.na(df$id), , drop = FALSE]
   df$day <- .num(df$day)
   df$pcr_density <- .num(df$pcr_density)
-
-  # duplicates
-  key <- paste(df$id, df$day)
-  for (k in unique(key[duplicated(key)])) {
-    i <- which(key == k)[2]
-    issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], NA, .msg("geno_dup", mlang, df$id[i], df$day[i]))
-  }
-  df <- df[!duplicated(key), , drop = FALSE]
-
-  # allele columns: <marker>_<n> or <marker>_allele_<n>
-  acols <- setdiff(names(df), dict$key)
-  pat <- "(_allele)?_[0-9]+$"
-  base <- sub(pat, "", acols)
-  is_allele_col <- grepl(pat, acols)
-  # markers not in the marker table: categorical (non-numeric) alleles are
-  # added as "exact" markers; numeric ones need a Markers sheet (tolerance)
-  for (b in setdiff(unique(base[is_allele_col]), markers$marker[toupper(markers$marker) %in% toupper(base)])) {
-    if (toupper(b) %in% toupper(markers$marker)) next
-    vals <- unlist(df[, acols[base == b], drop = FALSE]); vals <- vals[!is.na(vals)]
-    if (length(vals) && any(is.na(.num(vals)))) {
-      markers <- rbind(markers, data.frame(marker = b, locus = b, binning_method = "exact", tolerance_bp = NA))
-      issues <- .add_issue(issues, "info", file, column = b, message = .msg("geno_exact_marker", mlang, b))
-    }
-  }
   mk_upper <- toupper(markers$marker)
-  is_marker <- is_allele_col & toupper(base) %in% mk_upper
-  if (any(!is_marker)) {
-    issues <- .add_issue(issues, "warning", file, message = .msg("geno_unknown_marker", mlang,
-                                                                  paste(acols[!is_marker], collapse = ", ")))
+
+  if (is_long) {
+    # ---- long format: one row per allele (id, day, [marker], locus, allele)
+    smp <- df[!duplicated(paste(df$id, df$day)), c("id", "day"), drop = FALSE]
+    smp$pcr_density <- vapply(seq_len(nrow(smp)), function(i) {
+      x <- df$pcr_density[df$id == smp$id[i] & df$day == smp$day[i]]; x <- x[!is.na(x)]
+      if (length(x)) x[1] else NA_real_ }, numeric(1))
+    a <- df[!is.na(df$allele) & !is.na(df$locus), , drop = FALSE]
+    mname <- ifelse(!is.na(a$marker), a$marker, a$locus)
+    known <- toupper(mname) %in% mk_upper
+    # loci not in the marker table: categorical alleles become exact markers
+    newm <- unique(mname[!known])
+    num_new <- vapply(newm, function(m) !anyNA(.num(a$allele[mname == m])), logical(1))
+    if (any(!num_new)) {
+      nm <- newm[!num_new]
+      markers <- rbind(markers, data.frame(marker = nm, locus = a$locus[match(nm, mname)],
+                                           binning_method = "exact", tolerance_bp = NA))
+      issues <- .add_issue(issues, "info", file, column = "locus", message = .msg("geno_exact_markers", mlang, length(nm)))
+    }
+    if (any(num_new)) issues <- .add_issue(issues, "warning", file, column = "locus",
+                                           message = .msg("geno_unknown_numeric", mlang, paste(newm[num_new], collapse = ", ")))
+    mk_upper <- toupper(markers$marker)
+    ok <- toupper(mname) %in% mk_upper
+    long <- data.frame(id = a$id[ok], day = a$day[ok], column = "allele",
+                       marker = markers$marker[match(toupper(mname[ok]), mk_upper)],
+                       value = a$allele[ok], stringsAsFactors = FALSE)
+    df <- smp
+  } else {
+    # ---- wide format: one row per sample, <marker>_<n> allele columns
+    key <- paste(df$id, df$day)
+    for (k in unique(key[duplicated(key)])) {
+      i <- which(key == k)[2]
+      issues <- .add_issue(issues, "warning", file, i + 1, df$id[i], NA, .msg("geno_dup", mlang, df$id[i], df$day[i]))
+    }
+    df <- df[!duplicated(key), , drop = FALSE]
+    acols <- setdiff(names(df), dict$key)
+    pat <- "(_allele)?_[0-9]+$"
+    base <- sub(pat, "", acols)
+    is_allele_col <- grepl(pat, acols)
+    # markers not in the marker table: categorical (non-numeric) alleles are
+    # added as "exact" markers; numeric ones need a Markers sheet (tolerance)
+    newm <- character()
+    for (b in setdiff(unique(base[is_allele_col]), markers$marker[toupper(markers$marker) %in% toupper(base)])) {
+      if (toupper(b) %in% toupper(markers$marker)) next
+      vals <- unlist(df[, acols[base == b], drop = FALSE]); vals <- vals[!is.na(vals)]
+      if (length(vals) && any(is.na(.num(vals)))) newm <- c(newm, b)
+    }
+    if (length(newm)) {
+      markers <- rbind(markers, data.frame(marker = newm, locus = newm, binning_method = "exact", tolerance_bp = NA))
+      issues <- .add_issue(issues, "info", file, message = if (length(newm) <= 5)
+        paste(vapply(newm, function(b) .msg("geno_exact_marker", mlang, b), ""), collapse = " ") else
+        .msg("geno_exact_markers", mlang, length(newm)))
+    }
+    mk_upper <- toupper(markers$marker)
+    is_marker <- is_allele_col & toupper(base) %in% mk_upper
+    if (any(!is_marker)) {
+      issues <- .add_issue(issues, "warning", file, message = .msg("geno_unknown_marker", mlang,
+                                                                    paste(acols[!is_marker], collapse = ", ")))
+    }
+    acols <- acols[is_marker]
+    long <- do.call(rbind, lapply(acols, function(cn) {
+      data.frame(id = df$id, day = df$day, column = cn,
+                 marker = markers$marker[match(toupper(sub(pat, "", cn)), mk_upper)],
+                 value = df[[cn]], stringsAsFactors = FALSE)
+    }))
   }
-  acols <- acols[is_marker]
-  long <- do.call(rbind, lapply(acols, function(cn) {
-    data.frame(id = df$id, day = df$day, column = cn,
-               marker = markers$marker[match(toupper(sub(pat, "", cn)), mk_upper)],
-               value = df[[cn]], stringsAsFactors = FALSE)
-  }))
   if (is.null(long)) long <- data.frame(id = character(), day = numeric(), column = character(),
                                         marker = character(), value = character())
   long <- long[!is.na(long$value), , drop = FALSE]
@@ -405,8 +453,8 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
   long <- unique(long[, c("id", "day", "marker", "locus", "allele", "size")])
 
   samples <- df[, c("id", "day", "pcr_density")]
-  samples$n_alleles <- vapply(seq_len(nrow(samples)), function(i)
-    sum(long$id == samples$id[i] & long$day == samples$day[i]), integer(1))
+  cnt <- table(factor(paste(long$id, long$day), levels = unique(paste(samples$id, samples$day))))
+  samples$n_alleles <- as.integer(cnt[paste(samples$id, samples$day)])
 
   if (!is.null(clinical_ids)) {
     for (u in setdiff(unique(samples$id), clinical_ids)) {
@@ -418,6 +466,94 @@ genotypes_from_df <- function(raw, markers = default_markers(), clinical_ids = N
     issues <- .add_issue(issues, "warning", file, NA, u, NA, .msg("geno_no_d0", mlang, u))
   }
   list(samples = samples, alleles = long, markers = markers, issues = issues, lang = mlang)
+}
+
+#' Sample sheet columns for amplicon sequencing allele files
+#' @export
+ampseq_sample_dictionary <- function() {
+  data.frame(
+    key = c("sample_name", "id", "day", "pcr_density"),
+    en  = c("sample_name", "id", "day", "pcr_density"),
+    pt  = c("nome_amostra", "codigo", "dia", "densidade_qpcr"),
+    type = c("character", "character", "numeric", "numeric"),
+    required = c(TRUE, TRUE, TRUE, FALSE),
+    desc_en = c("Sample name exactly as in the allele file (sample_name column)", "Patient code (same as clinical file)",
+                "Day the sample was collected (0 for day 0)", "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative"),
+    desc_pt = c("Nome da amostra exatamente como no ficheiro de alelos (coluna sample_name)", "C\u00f3digo do paciente (o mesmo do ficheiro cl\u00ednico)",
+                "Dia da colheita da amostra (0 para o dia 0)", "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo"),
+    stringsAsFactors = FALSE)
+}
+
+#' Is a data frame an amplicon sequencing allele table (allele_data.txt)?
+#' @export
+is_ampseq_alleles <- function(df) all(c("sample_name", "target_name") %in% tolower(names(df)))
+
+#' Convert amplicon sequencing allele tables to the long genotype format
+#'
+#' `alleles` is an allele table with one row per sample, target and allele
+#' (e.g. allele_data.txt or allele_data_collapsed.txt: sample_name,
+#' target_name, asv, asv_masked, pseudocigar_masked, reads, ...). `samples`
+#' links sample names to patients and days (sample_name, id, day,
+#' pcr_density). Targets are the loci; `allele_col` chooses the allele
+#' representation (pseudocigar_masked by default; empty pseudoCIGARs are the
+#' reference allele). Replicate samples of the same patient and day are
+#' combined. Returns list(data = long genotype data frame, issues).
+#' @export
+ampseq_to_long <- function(alleles, samples, allele_col = "pseudocigar_masked", min_reads = 0,
+                           lang = "en", file = "alleles") {
+  issues <- .new_issues()
+  names(alleles) <- tolower(names(alleles))
+  if (!allele_col %in% names(alleles)) {
+    issues <- .add_issue(issues, "error", file, column = allele_col,
+                         message = .msg("amp_bad_col", lang, allele_col, paste(setdiff(names(alleles), c("sample_name", "target_name", "reads", "pool")), collapse = ", ")))
+    return(list(data = NULL, issues = issues))
+  }
+  sd <- .standardise_names(samples, ampseq_sample_dictionary())$df
+  for (m in setdiff(c("sample_name", "id", "day"), names(sd)))
+    issues <- .add_issue(issues, "error", "samples", column = m, message = .msg("missing_col", lang, m))
+  if (any(issues$level == "error")) return(list(data = NULL, issues = issues))
+  if (!"pcr_density" %in% names(sd)) sd$pcr_density <- NA
+  sd <- sd[!is.na(sd$sample_name) & !is.na(sd$id), , drop = FALSE]
+  sd$day <- .num(sd$day); sd$pcr_density <- .num(sd$pcr_density)
+  a <- alleles
+  if ("reads" %in% names(a) && min_reads > 0) a <- a[is.na(.num(a$reads)) | .num(a$reads) >= min_reads, , drop = FALSE]
+  v <- a[[allele_col]]
+  if (grepl("pseudocigar", allele_col)) v[is.na(v) | v %in% c("", ".")] <- "."   # reference allele
+  a$allele <- v
+  unm <- setdiff(unique(a$sample_name), sd$sample_name)
+  if (length(unm)) issues <- .add_issue(issues, "warning", file, message = .msg("amp_unmapped", lang, length(unm),
+                                        paste(utils::head(unm, 10), collapse = ", ")))
+  for (i in which(!sd$sample_name %in% a$sample_name))
+    issues <- .add_issue(issues, "info", file, NA, sd$id[i], NA, .msg("amp_no_alleles", lang, sd$sample_name[i], sd$id[i], sd$day[i]))
+  key <- paste(sd$id, sd$day)
+  for (k in unique(key[duplicated(key)])) {
+    j <- which(key == k)
+    issues <- .add_issue(issues, "info", "samples", NA, sd$id[j[1]], NA,
+                         .msg("amp_replicates", lang, sd$id[j[1]], sd$day[j[1]], paste(sd$sample_name[j], collapse = ", ")))
+  }
+  m <- match(a$sample_name, sd$sample_name)
+  keep <- !is.na(m) & !is.na(a$allele)
+  a <- a[keep, , drop = FALSE]; m <- m[keep]
+  long <- unique(data.frame(id = sd$id[m], day = sd$day[m], locus = a$target_name, allele = a$allele, stringsAsFactors = FALSE))
+  long$pcr_density <- NA_real_
+  # samples without alleles keep one empty row, so that they count as typed but negative
+  empty <- sd[!key %in% paste(long$id, long$day) & !duplicated(key), , drop = FALSE]
+  if (nrow(empty)) long <- rbind(long, data.frame(id = empty$id, day = empty$day, locus = NA, allele = NA, pcr_density = NA_real_))
+  dens <- tapply(sd$pcr_density, key, function(z) if (all(is.na(z))) NA_real_ else max(z, na.rm = TRUE))
+  long$pcr_density <- as.numeric(dens[paste(long$id, long$day)])
+  list(data = long, issues = issues)
+}
+
+#' Read amplicon sequencing allele data with its sample sheet
+#' @export
+read_ampseq <- function(allele_path, samples_path, allele_col = "pseudocigar_masked", markers = default_markers(),
+                        clinical_ids = NULL, min_reads = 0, lang = "en") {
+  conv <- ampseq_to_long(.read_any(allele_path), .read_any(samples_path), allele_col, min_reads, lang,
+                         file = basename(allele_path))
+  if (is.null(conv$data)) return(list(samples = NULL, alleles = NULL, issues = conv$issues, lang = lang))
+  g <- genotypes_from_df(conv$data, markers, clinical_ids, lang, file = basename(allele_path))
+  g$issues <- rbind(conv$issues, g$issues)
+  g
 }
 
 #' Read the day 7 drug concentration file

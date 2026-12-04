@@ -50,13 +50,14 @@ plot_km <- function(res, method = "uncorrected", outcome = "any", risk_table = T
     x <- dd[dd$drug == dg, ]; ed <- max(st$end_day[st$drug == dg])
     br <- c(0, 7, 14, 21, 28, 35, 42, 49, 56, 63); br <- br[br <= ed]
     p <- ggplot2::ggplot(x, ggplot2::aes(time, surv, colour = site)) +
-      ggplot2::geom_step(ggplot2::aes(y = lower), linetype = "dotted", linewidth = 0.4) +
-      ggplot2::geom_step(ggplot2::aes(y = upper), linetype = "dotted", linewidth = 0.4) +
-      ggplot2::geom_step(linewidth = 0.8) +
+      ggplot2::geom_step(ggplot2::aes(y = lower), linetype = "dotted", linewidth = 0.4, show.legend = FALSE) +
+      ggplot2::geom_step(ggplot2::aes(y = upper), linetype = "dotted", linewidth = 0.4, show.legend = FALSE) +
+      # show.legend = TRUE draws every site in every panel, so the legends are identical and collected once
+      ggplot2::geom_step(linewidth = 0.8, show.legend = TRUE) +
       ggplot2::scale_y_continuous(labels = scales::percent_format(), limits = c(ymin, 1)) +
       ggplot2::scale_x_continuous(breaks = br, limits = c(0, ed)) +
       ggplot2::scale_colour_manual(values = pal, limits = sites, drop = FALSE) +
-      ggplot2::labs(subtitle = dg, x = NULL, y = "Probability of ACPR", colour = "Site") +
+      ggplot2::labs(subtitle = dg, x = NULL, y = NULL, colour = "Site") +
       .theme_tes() + ggplot2::theme(plot.subtitle = ggplot2::element_text(face = "bold", colour = "black", size = 10))
     if (!risk_table) return(p + ggplot2::labs(x = "Days of follow-up"))
     sx <- st[st$drug == dg, ]
@@ -71,7 +72,7 @@ plot_km <- function(res, method = "uncorrected", outcome = "any", risk_table = T
       ggplot2::theme_classic(base_size = 9) +
       ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
                      plot.subtitle = ggplot2::element_text(size = 8, colour = "#555555"))
-    patchwork::wrap_plots(p, rt, ncol = 1, heights = c(3, 1))
+    patchwork::wrap_plots(p, rt, ncol = 1, heights = c(3, 0.55 + 0.3 * length(unique(sx$site))))
   }
   plots <- lapply(drugs, panel)
   out <- patchwork::wrap_plots(plots, ncol = min(2, length(plots)), guides = "collect") +

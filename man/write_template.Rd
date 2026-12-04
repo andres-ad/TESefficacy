@@ -5,7 +5,7 @@
 \title{Write an input template}
 \usage{
 write_template(
-  type = c("clinical", "genotypes", "concentration", "drugs"),
+  type = c("clinical", "genotypes", "concentration", "drugs", "ampseq_samples"),
   path,
   lang = c("en", "pt")
 )

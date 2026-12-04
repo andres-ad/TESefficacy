@@ -103,7 +103,17 @@ show("t7")
 # `r T("Recurrence classification")`
 
 ```{r rec-text, results = "asis"}
-if (n_methods) {
+th <- attr(res$match, "thresholds")
+if (n_methods && identical(attr(res$match, "rule"), "percent")) {
+  if (pt) cat("Contagem de correspondências: comparação por locus dos alelos do dia 0 e da recorrência em ", th[["n_loci"]],
+              " loci (correspondência exata dos alelos). Recrudescência quando pelo menos ", th[["loose"]], "% (", lab[["who_2of3"]], ") ou ",
+              th[["strict"]], "% (", lab[["who_3of3"]], ") dos loci tipados nas duas amostras partilham um alelo; caso contrário, nova infecção; indeterminado quando menos de ",
+              th[["min_typed"]], "% dos loci foram tipados nas duas amostras. ", sep = "") else
+  cat("Match counting: per-locus comparison of day 0 and recurrence alleles at ", th[["n_loci"]],
+      " loci (exact allele matching). Recrudescence when at least ", th[["loose"]], "% (", lab[["who_2of3"]], ") or ",
+      th[["strict"]], "% (", lab[["who_3of3"]], ") of the loci typed in both samples share an allele; otherwise new infection; indeterminate when fewer than ",
+      th[["min_typed"]], "% of the loci were typed in both samples. ", sep = "")
+} else if (n_methods) {
   if (pt) cat("Contagem de correspondências: comparação por locus dos alelos do dia 0 e da recorrência (famílias de msp1 e msp2 agrupadas por locus; alelos da mesma família dentro da tolerância do marcador considerados idênticos). ",
               lab[["who_2of3"]], ": recrudescência quando loci suficientes partilham um alelo; ", lab[["who_3of3"]], ": recrudescência só quando todos os loci partilham um alelo. ", sep = "") else
   cat("Match counting: per-locus comparison of day 0 and recurrence alleles (msp1 and msp2 families pooled per locus; alleles of the same family within the marker tolerance are considered identical). ",
@@ -166,11 +176,11 @@ if (!is.null(res$tables$t10a)) plot_concentration(res, "outcome")
 
 # `r T("Annex: Kaplan-Meier curves")`
 
-```{r km-unc}
+```{r km-unc, fig.width = 7.5, fig.height = 7.5 / 9 * TESefficacy:::.km_height(res)}
 plot_km(res, "uncorrected")
 ```
 
-```{r km-methods, results = "asis", fig.height = 4.8}
+```{r km-methods, results = "asis", fig.width = 7.5, fig.height = 7.5 / 9 * TESefficacy:::.km_height(res)}
 for (m in names(res$methods)) print(plot_km(res, m))
 ```
 

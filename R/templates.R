@@ -13,17 +13,22 @@
       "Drug: use the codes in the drug table (AL, ASAQ, DHAP, ASPY by default). Other drugs can be added to the drug table.",
       "Example rows are fictitious: delete them before entering data."),
     genotypes = c(
-      "One row per sample (day 0 and day of recurrence).",
-      "Allele columns: <marker>_<n>, one allele per cell, as many columns (_1, _2, ...) as alleles detected. Add or delete columns as needed.",
-      "Capillary electrophoresis / gel: alleles are fragment sizes (bp). Recognised markers: K1, MAD20, RO33 (msp1), FC27, IC or 3D7 (msp2), glurp, POLYA and the microsatellites of the Markers sheet.",
-      "Amplicon sequencing or any categorical genotype: alleles are identifiers (haplotype IDs or sequences) compared exactly. Add the loci to the Markers sheet with binning_method = exact (loci with non-numeric alleles are detected as exact automatically).",
-      "Markers sheet: marker, locus (markers of the same locus are pooled, e.g. the msp1 families), binning_method (msp_glurp, microsatellite or exact) and tolerance_bp (maximum size difference for two fragments to be the same allele). Edit it to describe your panel.",
-      "Leave allele cells empty when no fragment was detected. If the sample was PCR negative, write 0 in pcr_density.",
+      "Long format: one row per allele (id, day, marker, locus, allele). A sample with several alleles at a locus has several rows. A sample in which nothing was detected has one row with marker, locus and allele empty.",
+      "locus: the locus or amplicon target. marker: the allelic family of fragment-size markers (K1, MAD20, RO33 for msp1; FC27, IC or 3D7 for msp2); leave it empty for other loci (glurp, POLYA, microsatellites, amplicon targets).",
+      "Capillary electrophoresis / gel: alleles are fragment sizes (bp). The Markers sheet gives the tolerance (bp) within which two fragments are the same allele; edit it to describe your panel.",
+      "Amplicon sequencing or any categorical genotype: alleles are identifiers or sequences, compared exactly. Loci with non-numeric alleles are detected automatically. Output of amplicon pipelines (allele_data.txt or allele_data_collapsed.txt) can be uploaded directly in the application with a sample sheet instead of this template.",
+      "pcr_density (optional): qPCR parasite density per \u00b5L, repeated on the rows of the sample or given on one of them; 0 if PCR negative.",
+      "Wide files (one row per sample with <marker>_<n> allele columns, e.g. K1_1, K1_2, POLYA_1) are also accepted and converted.",
       "Example rows are fictitious: delete them before entering data."),
     concentration = c(
       "One row per patient with a day 7 drug concentration (e.g. lumefantrine in AL arms, piperaquine in DHAP arms).",
       "The drug arms, analyte name, unit and threshold are set in the application (default: lumefantrine in AL, \u00b5g/mL, 0.2).",
       "For values below the limit of quantification, write the value reported by the laboratory (or 0) and TRUE in below_loq."),
+    ampseq_samples = c(
+      "Sample sheet for amplicon sequencing allele files (allele_data.txt or allele_data_collapsed.txt): one row per sequenced sample.",
+      "sample_name must be written exactly as in the allele file. Samples of the allele file that are not in this sheet (e.g. controls) are ignored.",
+      "Several sample names for the same patient and day (replicates) are combined.",
+      "Example rows are fictitious: delete them before entering data."),
     drugs = c(
       "Drug table: one row per drug, with the follow-up length (28 or 42 days) and the number of doses per day.",
       "Dosing bands: mg of the artemisinin component per dose, by weight band (lower bound inclusive, upper bound exclusive). Use Inf for no upper limit.")
@@ -40,17 +45,22 @@
       "F\u00e1rmaco: use os c\u00f3digos da tabela de f\u00e1rmacos (AL, ASAQ, DHAP, ASPY por defeito). Podem acrescentar-se outros f\u00e1rmacos \u00e0 tabela.",
       "As linhas de exemplo s\u00e3o fict\u00edcias: elimine-as antes de introduzir os dados."),
     genotypes = c(
-      "Uma linha por amostra (dia 0 e dia da recorr\u00eancia).",
-      "Colunas de alelos: <marcador>_<n>, um alelo por c\u00e9lula, tantas colunas (_1, _2, ...) quantos alelos detetados. Acrescente ou elimine colunas se necess\u00e1rio.",
-      "Eletroforese capilar / gel: os alelos s\u00e3o tamanhos de fragmento (pb). Marcadores reconhecidos: K1, MAD20, RO33 (msp1), FC27, IC ou 3D7 (msp2), glurp, POLYA e os microssat\u00e9lites da folha Marcadores.",
-      "Sequencia\u00e7\u00e3o de amplic\u00f5es ou qualquer gen\u00f3tipo categ\u00f3rico: os alelos s\u00e3o identificadores (IDs de hapl\u00f3tipo ou sequ\u00eancias) comparados exatamente. Acrescente os locos \u00e0 folha Marcadores com binning_method = exact (os locos com alelos n\u00e3o num\u00e9ricos s\u00e3o detetados automaticamente como exact).",
-      "Folha Marcadores: marker, locus (marcadores do mesmo locus s\u00e3o agrupados, por exemplo as fam\u00edlias de msp1), binning_method (msp_glurp, microsatellite ou exact) e tolerance_bp (diferen\u00e7a m\u00e1xima de tamanho para dois fragmentos serem o mesmo alelo). Edite-a para descrever o seu painel.",
-      "Deixe as c\u00e9lulas vazias quando n\u00e3o for detetado nenhum fragmento. Se a amostra for PCR negativa, escreva 0 em densidade_qpcr.",
+      "Formato longo: uma linha por alelo (codigo, dia, marcador, loco, alelo). Uma amostra com v\u00e1rios alelos num loco tem v\u00e1rias linhas. Uma amostra em que nada foi detectado tem uma linha com marcador, loco e alelo vazios.",
+      "loco: o loco ou alvo de amplic\u00e3o. marcador: a fam\u00edlia al\u00e9lica dos marcadores de tamanho de fragmento (K1, MAD20, RO33 para msp1; FC27, IC ou 3D7 para msp2); deixe vazio para os outros loci (glurp, POLYA, microssat\u00e9lites, alvos de amplic\u00f5es).",
+      "Electroforese capilar / gel: os alelos s\u00e3o tamanhos de fragmento (pb). A folha Marcadores indica a toler\u00e2ncia (pb) dentro da qual dois fragmentos s\u00e3o o mesmo alelo; edite-a para descrever o seu painel.",
+      "Sequencia\u00e7\u00e3o de amplic\u00f5es ou qualquer gen\u00f3tipo categ\u00f3rico: os alelos s\u00e3o identificadores ou sequ\u00eancias, comparados exactamente. Os loci com alelos n\u00e3o num\u00e9ricos s\u00e3o detectados automaticamente. Os resultados das pipelines de amplic\u00f5es (allele_data.txt ou allele_data_collapsed.txt) podem ser carregados directamente na aplica\u00e7\u00e3o com uma folha de amostras, em vez deste modelo.",
+      "densidade_qpcr (opcional): densidade parasit\u00e1ria por qPCR por \u00b5L, repetida nas linhas da amostra ou indicada numa delas; 0 se PCR negativo.",
+      "Tamb\u00e9m s\u00e3o aceites ficheiros largos (uma linha por amostra com colunas de alelos <marcador>_<n>, por exemplo K1_1, K1_2, POLYA_1), que s\u00e3o convertidos.",
       "As linhas de exemplo s\u00e3o fict\u00edcias: elimine-as antes de introduzir os dados."),
     concentration = c(
       "Uma linha por paciente com concentra\u00e7\u00e3o do f\u00e1rmaco no dia 7 (por exemplo, lumefantrina nos bra\u00e7os AL, piperaquina nos bra\u00e7os DHAP).",
       "Os bra\u00e7os, o nome do analito, a unidade e o limiar definem-se na aplica\u00e7\u00e3o (por defeito: lumefantrina em AL, \u00b5g/mL, 0,2).",
       "Para valores abaixo do limite de quantifica\u00e7\u00e3o, escreva o valor indicado pelo laborat\u00f3rio (ou 0) e TRUE em abaixo_lq."),
+    ampseq_samples = c(
+      "Folha de amostras para os ficheiros de alelos de sequencia\u00e7\u00e3o de amplic\u00f5es (allele_data.txt ou allele_data_collapsed.txt): uma linha por amostra sequenciada.",
+      "nome_amostra deve ser escrito exactamente como no ficheiro de alelos. As amostras do ficheiro de alelos que n\u00e3o est\u00e3o nesta folha (por exemplo controlos) s\u00e3o ignoradas.",
+      "V\u00e1rios nomes de amostra para o mesmo paciente e dia (r\u00e9plicas) s\u00e3o combinados.",
+      "As linhas de exemplo s\u00e3o fict\u00edcias: elimine-as antes de introduzir os dados."),
     drugs = c(
       "Tabela de f\u00e1rmacos: uma linha por f\u00e1rmaco, com a dura\u00e7\u00e3o do seguimento (28 ou 42 dias) e o n\u00famero de doses por dia.",
       "Faixas de dose: mg do componente artemisinina por dose, por faixa de peso (limite inferior inclu\u00eddo, superior exclu\u00eddo). Use Inf quando n\u00e3o h\u00e1 limite superior.")
@@ -79,11 +89,17 @@
 }
 
 .example_genotypes <- function() {
-  data.frame(id = c("EX-002", "EX-002"), day = c(0, 21), pcr_density = c(15320.5, 2210.8),
-             K1_1 = c(201, NA), K1_2 = c(NA, NA), MAD20_1 = c(NA, 219), MAD20_2 = c(NA, NA),
-             RO33_1 = c(126, 126), RO33_2 = c(NA, NA),
-             FC27_1 = c(NA, 372), FC27_2 = c(NA, NA), IC_1 = c(528, 561), IC_2 = c(NA, NA),
-             POLYA_1 = c(159, 153), POLYA_2 = c(NA, NA), stringsAsFactors = FALSE)
+  data.frame(id = "EX-002",
+             day = c(0, 0, 0, 0, 0, 21, 21, 21, 21, 21),
+             pcr_density = c(15320.5, NA, NA, NA, NA, 2210.8, NA, NA, NA, NA),
+             marker = c("K1", "RO33", "IC", "IC", NA, "MAD20", "RO33", "FC27", "IC", NA),
+             locus = c("msp1", "msp1", "msp2", "msp2", "POLYA", "msp1", "msp1", "msp2", "msp2", "POLYA"),
+             allele = c(201, 126, 528, 545, 159, 219, 126, 372, 561, 153), stringsAsFactors = FALSE)
+}
+
+.example_ampseq_samples <- function() {
+  data.frame(sample_name = c("EX-002-D0_S1", "EX-002-D21_S2"), id = "EX-002", day = c(0, 21),
+             pcr_density = c(15320.5, 2210.8), stringsAsFactors = FALSE)
 }
 
 .example_conc <- function() {
@@ -134,7 +150,7 @@
 #' @param path output .xlsx path
 #' @param lang "en" or "pt"
 #' @export
-write_template <- function(type = c("clinical", "genotypes", "concentration", "drugs"),
+write_template <- function(type = c("clinical", "genotypes", "concentration", "drugs", "ampseq_samples"),
                            path, lang = c("en", "pt")) {
   type <- match.arg(type); lang <- match.arg(lang)
   ins <- .instructions(type, lang)
@@ -151,6 +167,10 @@ write_template <- function(type = c("clinical", "genotypes", "concentration", "d
     mk <- default_markers()
     .write_template(path, ex, dict, ins, lang,
                     setNames(list(mk), if (lang == "pt") "Marcadores" else "Markers"))
+  } else if (type == "ampseq_samples") {
+    dict <- ampseq_sample_dictionary()
+    ex <- .rename_to_lang(.example_ampseq_samples(), dict, lang)
+    .write_template(path, ex, dict, ins, lang)
   } else if (type == "concentration") {
     dict <- concentration_dictionary()
     ex <- .rename_to_lang(.example_conc(), dict, lang)

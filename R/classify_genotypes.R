@@ -67,26 +67,41 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
 #' match; strict rule, recrudescence if all L match, new infection if any
 #' scored locus does not match.
 #' @export
-match_counting <- function(pairs, geno, markers = geno$markers) {
+match_counting <- function(pairs, geno, markers = geno$markers, strict_pct = 98, loose_pct = 95,
+                           min_typed_pct = 50, max_loci_count_rule = 6) {
   pp <- pairs[pairs$status == "paired", , drop = FALSE]
   loci <- unique(markers$locus[markers$marker %in% unique(geno$alleles$marker)])
   loci <- loci[order(match(loci, c("msp1", "msp2")), loci, na.last = TRUE)]
   L <- length(loci); k <- max(1, round(0.7 * L))
+  pct <- L > max_loci_count_rule
   if (!nrow(pp)) return(NULL)
   al <- geno$alleles
+  al <- al[al$id %in% pp$id, , drop = FALSE]
   res <- lapply(seq_len(nrow(pp)), function(i) {
     a0 <- al[al$id == pp$id[i] & al$day == 0, , drop = FALSE]
     ar <- al[al$id == pp$id[i] & al$day == pp$rec_day[i], , drop = FALSE]
     cmp <- .compare_pair(a0, ar, markers, loci)
-    nR <- sum(cmp == "R"); nNI <- sum(cmp == "NI")
-    loose <- if (nR >= k) "R" else if (nNI > L - k) "NI" else "IND"
-    strict <- if (nR == L) "R" else if (nNI >= 1) "NI" else "IND"
-    data.frame(id = pp$id[i], t(cmp), n_match = nR, n_scored = nR + nNI,
+    nR <- sum(cmp == "R"); nNI <- sum(cmp == "NI"); nS <- nR + nNI
+    if (pct) {
+      # many loci (e.g. amplicon sequencing): share of the loci typed in both samples
+      if (nS < max(1, ceiling(min_typed_pct / 100 * L))) { loose <- strict <- "IND" } else {
+        f <- nR / nS
+        loose <- if (f >= loose_pct / 100 - 1e-9) "R" else "NI"
+        strict <- if (f >= strict_pct / 100 - 1e-9) "R" else "NI"
+      }
+    } else {
+      loose <- if (nR >= k) "R" else if (nNI > L - k) "NI" else "IND"
+      strict <- if (nR == L) "R" else if (nNI >= 1) "NI" else "IND"
+    }
+    data.frame(id = pp$id[i], t(cmp), n_match = nR, n_scored = nS,
                call_loose = loose, call_strict = strict, check.names = FALSE,
                stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, res)
-  attr(out, "labels") <- c(loose = paste0(k, "/", L), strict = paste0(L, "/", L))
+  attr(out, "labels") <- if (pct) c(loose = paste0("\u2265 ", loose_pct, "%"), strict = paste0("\u2265 ", strict_pct, "%")) else
+    c(loose = paste0(k, "/", L), strict = paste0(L, "/", L))
+  attr(out, "rule") <- if (pct) "percent" else "count"
+  attr(out, "thresholds") <- c(loose = loose_pct, strict = strict_pct, min_typed = min_typed_pct, n_loci = L)
   attr(out, "loci") <- loci
   out
 }

@@ -139,19 +139,25 @@ clinical_dictionary <- function(visits = default_visit_ids()) {
 #' @export
 genotype_dictionary <- function() {
   data.frame(
-    key = c("id", "day", "pcr_density"),
-    en  = c("id", "day", "pcr_density"),
-    pt  = c("codigo", "dia", "densidade_qpcr"),
-    type = c("character", "numeric", "numeric"),
-    required = c(TRUE, TRUE, FALSE),
+    key = c("id", "day", "pcr_density", "marker", "locus", "allele"),
+    en  = c("id", "day", "pcr_density", "marker", "locus", "allele"),
+    pt  = c("codigo", "dia", "densidade_qpcr", "marcador", "loco", "alelo"),
+    type = c("character", "numeric", "numeric", "character", "character", "character"),
+    required = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
     desc_en = c(
       "Patient code (same as clinical file)",
       "Day the sample was collected (0 for day 0)",
-      "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative"),
+      "Parasite density by qPCR (parasites/\u00b5L), optional; 0 if PCR negative",
+      "Marker or allelic family of fragment-size markers (e.g. K1, MAD20, RO33, FC27, IC); empty for other loci",
+      "Locus or amplicon target (e.g. msp1, msp2, POLYA, or the target name of an amplicon panel)",
+      "One allele per row: fragment size (bp) or allele identifier/sequence. Leave empty (one row per sample) if no allele was detected"),
     desc_pt = c(
       "C\u00f3digo do paciente (o mesmo do ficheiro cl\u00ednico)",
       "Dia da colheita da amostra (0 para o dia 0)",
-      "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo"),
+      "Densidade parasit\u00e1ria por qPCR (parasitas/\u00b5L), opcional; 0 se PCR negativo",
+      "Marcador ou fam\u00edlia al\u00e9lica dos marcadores de tamanho de fragmento (por exemplo K1, MAD20, RO33, FC27, IC); vazio para os outros loci",
+      "Loco ou alvo de amplic\u00e3o (por exemplo msp1, msp2, POLYA, ou o nome do alvo de um painel de amplic\u00f5es)",
+      "Um alelo por linha: tamanho do fragmento (pb) ou identificador/sequ\u00eancia do alelo. Deixar vazio (uma linha por amostra) se nenhum alelo foi detetado"),
     stringsAsFactors = FALSE
   )
 }

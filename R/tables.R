@@ -40,34 +40,44 @@ arm_order <- function(who, drugs = default_drugs()) {
 
 # ---- Table 1: participant flow ------------------------------------------------
 .t1 <- function(prep, arms) {
-  w <- prep$who; c0 <- prep$clin
+  w <- prep$who; c0 <- prep$clin; st <- prep$settings
+  codes <- c("LFU", "WTH", "VIO", "SPP")
+  names_x <- c(LFU = "Lost to follow-up", WTH = "Withdrawal of consent", VIO = "Protocol violation", SPP = "Non-falciparum species")
+  show <- intersect(codes, if (is.null(st$t1_rows)) codes else st$t1_rows)
+  grp <- intersect(codes, if (is.null(st$t1_group)) character() else st$t1_group)
+  # combined row: "Withdrawn" (WTH, VIO, SPP; WHO 2009) or including lost to follow-up
+  grp_lab <- if (length(grp)) paste0(if ("LFU" %in% grp) "Withdrawn or lost to follow-up" else "Withdrawn",
+                                     " (", paste(grp, collapse = ", "), ")") else NULL
+  rows <- c("Enrolled", "Reached a WHO outcome (ACPR, ETF, LCF, LPF)")
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     x <- w[w$arm == a, ]; n <- nrow(x)
     dts <- c0$enrol_date[c0$id %in% x$id]
-    per <- if (all(is.na(dts))) "\u2013" else paste0(.month_year(min(dts, na.rm = TRUE), prep$settings$output_lang), "\u2013",
-                                                .month_year(max(dts, na.rm = TRUE), prep$settings$output_lang))
-    data.frame(arm = a,
-               row = c("Enrolled", "Reached a WHO outcome (ACPR, ETF, LCF, LPF)", "Lost to follow-up",
-                       "Withdrawal of consent", "Protocol violation", "Non-falciparum species", "Enrolment period"),
-               value = c(.fi(n), .np(sum(x$who_class %in% c("ACPR", "ETF", "LCF", "LPF")), n),
-                         .np(sum(x$who_class == "LFU"), n), .np(sum(x$who_class == "WTH"), n),
-                         .np(sum(x$who_class == "VIO"), n), .np(sum(x$who_class == "SPP"), n), per),
-               stringsAsFactors = FALSE)
+    per <- if (all(is.na(dts))) "\u2013" else paste0(.month_year(min(dts, na.rm = TRUE), st$output_lang), "\u2013",
+                                                .month_year(max(dts, na.rm = TRUE), st$output_lang))
+    r <- c(rows); v <- c(.fi(n), .np(sum(x$who_class %in% c("ACPR", "ETF", "LCF", "LPF")), n))
+    if (length(grp)) {
+      r <- c(r, grp_lab); v <- c(v, .np(sum(x$who_class %in% grp), n))
+      for (k in intersect(show, grp)) { r <- c(r, paste0("\u2003", names_x[[k]])); v <- c(v, .np(sum(x$who_class == k), n)) }
+    }
+    for (k in setdiff(show, grp)) { r <- c(r, names_x[[k]]); v <- c(v, .np(sum(x$who_class == k), n)) }
+    data.frame(arm = a, row = c(r, "Enrolment period"), value = c(v, per), stringsAsFactors = FALSE)
   }))
-  .tab("t1", "Table 1. Participants by site and drug", .wide(long, arms))
+  fn <- if (length(grp)) paste(paste0(grp, ": ", tolower(tr(names_x[grp], st$output_lang))), collapse = "; ") else NULL
+  .tab("t1", "Table 1. Participants by site and drug", .wide(long, arms), if (!is.null(fn)) paste0(fn, ".") else NULL)
 }
 
 # ---- Table 2: baseline -----------------------------------------------------------
 .t2 <- function(prep, arms) {
   w <- prep$who; b <- prep$base
   b$arm <- w$arm[match(b$id, w$id)]
-  rng <- function(lo, hi, d) paste0(.f(lo, d), if (isTRUE(lo < 0 || hi < 0)) " to " else "\u2013", .f(hi, d))
+  to <- if (identical(prep$settings$output_lang, "pt")) " a " else " to "
+  rng <- function(lo, hi, d) paste0(.f(lo, d), if (isTRUE(lo < 0 || hi < 0)) to else "\u2013", .f(hi, d))
   mmr <- function(x, d = 1) { x <- x[!is.na(x)]; if (!length(x)) "\u2013" else
-    paste0(.f(mean(x), d), " (", rng(min(x), max(x), d), ")") }
+    paste0(.f(mean(x), d), "\n(", rng(min(x), max(x), d), ")") }
   miq <- function(x, d = 1) { x <- x[!is.na(x)]; if (!length(x)) "\u2013" else
-    paste0(.f(stats::median(x), d), " (", rng(stats::quantile(x, .25), stats::quantile(x, .75), d), ")") }
+    paste0(.f(stats::median(x), d), "\n(", rng(stats::quantile(x, .25), stats::quantile(x, .75), d), ")") }
   gmr <- function(x) { x <- x[!is.na(x) & x > 0]; if (!length(x)) "\u2013" else
-    paste0(.fi(exp(mean(log(x)))), " (", .fi(min(x)), "\u2013", .fi(max(x)), ")") }
+    paste0(.fi(exp(mean(log(x)))), "\n(", .fi(min(x)), "\u2013", .fi(max(x)), ")") }
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     x <- b[b$arm == a, ]
     nf <- sum(x$sex == "F", na.rm = TRUE); ns <- sum(!is.na(x$sex))
@@ -77,12 +87,12 @@ arm_order <- function(who, drugs = default_drugs()) {
                            .fi(sum(!is.na(x$waz_clean))))),
       data.frame(group = "Mean (min\u2013max)",
                  row = c("Age (years)", "Weight (kg)", "Weight-for-age z-score",
-                         "Artemisinin dose (mg/kg/day)", "Parasitaemia, geometric mean (/\u00b5L)", "Haemoglobin (g/dL)"),
+                         "Artemisinin dose (mg/kg/day)", "Parasitaemia, geometric mean (parasites/\u00b5L)", "Haemoglobin (g/dL)"),
                  value = c(mmr(x$age_years), mmr(x$weight_clean), mmr(x$waz_clean, 2), mmr(x$art_mgkg_day, 2),
                            gmr(x$parasitemia_d0), mmr(x$hb_clean))),
       data.frame(group = "Median (IQR)",
                  row = c("Age (years)", "Weight (kg)", "Weight-for-age z-score",
-                         "Artemisinin dose (mg/kg/day)", "Parasitaemia (/\u00b5L)", "Haemoglobin (g/dL)"),
+                         "Artemisinin dose (mg/kg/day)", "Parasitaemia (parasites/\u00b5L)", "Haemoglobin (g/dL)"),
                  value = c(miq(x$age_years), miq(x$weight_clean), miq(x$waz_clean, 2), miq(x$art_mgkg_day, 2),
                            miq(x$parasitemia_d0, 0), miq(x$hb_clean)))
     ) |> transform(arm = a)
@@ -101,9 +111,12 @@ arm_order <- function(who, drugs = default_drugs()) {
 # ---- Table 3: slide negativity day 2/3 --------------------------------------------
 .t3 <- function(prep, arms) {
   c0 <- prep$clin; w <- prep$who
+  days <- sort(as.numeric(if (is.null(prep$settings$t3_days)) c(2, 3) else prep$settings$t3_days))
+  days <- days[paste0("parasitemia_d", days) %in% names(c0)]
+  if (!length(days)) return(NULL)
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     ids <- w$id[w$arm == a]; x <- c0[c0$id %in% ids, ]
-    do.call(rbind, lapply(c(2, 3), function(d) {
+    do.call(rbind, lapply(days, function(d) {
       p <- x[[paste0("parasitemia_d", d)]]
       ps <- x[[paste0("positive_d", d)]]; if (is.null(ps)) ps <- !is.na(p) & p > 0
       known <- (!is.na(p) & p == 0) | ps
@@ -113,7 +126,8 @@ arm_order <- function(who, drugs = default_drugs()) {
                  value = if (n) paste0(k, "/", n, "\n", .pct_ci(ci[["est"]], ci[["lower"]], ci[["upper"]], 0)) else "\u2013")
     }))
   }))
-  .tab("t3", "Table 3. Proportion of negative slides on days 2 and 3", .wide(long, arms),
+  dl <- if (length(days) == 1) paste("day", days) else paste("days", paste(utils::head(days, -1), collapse = ", "), "and", utils::tail(days, 1))
+  .tab("t3", paste("Table 3. Proportion of negative slides on", dl), .wide(long, arms),
        "Negative n/N, % (95% CI, Clopper-Pearson). Denominator: patients with a slide read on that day.")
 }
 
@@ -248,8 +262,10 @@ arm_order <- function(who, drugs = default_drugs()) {
   rt <- prep$recurrences
   if (is.null(rt) || !nrow(rt)) return(NULL)
   loci <- if (!is.null(prep$match)) attr(prep$match, "loci") else character()
+  many <- identical(attr(prep$match, "rule"), "percent")
   labs <- method_labels(prep)
-  cols <- c("id", "arm", "who_class", "failure_day", "status", loci, "who_2of3", "who_3of3",
+  if (many) rt$loci_matching <- ifelse(is.na(rt$n_scored), NA, paste0(rt$n_match, "/", rt$n_scored))
+  cols <- c("id", "arm", "who_class", "failure_day", "status", if (many) "loci_matching" else loci, "who_2of3", "who_3of3",
             "malrebay_p", "aster_p")
   cols <- cols[cols %in% names(rt)]
   d <- rt[, cols]
@@ -257,10 +273,11 @@ arm_order <- function(who, drugs = default_drugs()) {
   d[] <- lapply(d, function(x) { x <- as.character(x); x[is.na(x)] <- "\u2013"; x })
   nm <- c(id = "Patient", arm = "Arm", who_class = "WHO class", failure_day = "Day", status = "Genotyping",
           who_2of3 = labs[["who_2of3"]], who_3of3 = labs[["who_3of3"]],
-          malrebay_p = "MalReBay P(R)", aster_p = "ASTER P(R)")
+          malrebay_p = "MalReBay P(R)", aster_p = "ASTER P(R)", loci_matching = "Loci matching")
   names(d) <- ifelse(names(d) %in% names(nm), nm[names(d)], names(d))
   list(id = "t8", title = "Table 8. Classification of late treatment failures by method", data = d,
-       footnote = c("Per-locus calls: R, allele shared between day 0 and recurrence; NI, no shared allele; IND, locus not typed in one of the samples.",
+       footnote = c(if (many) "Loci typed in both samples that share an allele: matching / typed." else
+                      "Per-locus calls: R, allele shared between day 0 and recurrence; NI, no shared allele; IND, locus not typed in one of the samples.",
                     "P(R): posterior probability of recrudescence."),
        plain = TRUE)
 }

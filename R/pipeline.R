@@ -7,6 +7,13 @@ default_settings <- function() {
     output_lang = "en",         # language of tables, figures and report: "en" or "pt"
     early_day = 7,              # late failures before this day: failure without genotyping
     ind = "exclude",            # indeterminate recurrences in KM: "exclude" or "censor"
+    match_strict_pct = 98,      # panels with > 6 loci: strict rule, % of loci typed in both samples that match
+    match_loose_pct = 95,       # panels with > 6 loci: loose rule
+    match_min_typed_pct = 50,   # panels with > 6 loci: minimum % of loci typed in both samples (otherwise indeterminate)
+    amp_allele_col = "pseudocigar_masked",
+    t1_rows = c("LFU", "WTH", "VIO", "SPP"),  # Table 1: exclusion rows shown
+    t1_group = character(),     # Table 1: exclusion codes added up in one "Withdrawn" row (e.g. c("WTH", "VIO", "SPP"))
+    t3_days = c(2, 3),          # Table 3: days reported
     group = "site",             # allele frequencies: "site", "arm" or "pooled"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
@@ -48,7 +55,8 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
   pairs <- recurrence_pairs(who, geno, settings$early_day)
-  mc <- if (!is.null(geno)) match_counting(pairs, geno, markers) else NULL
+  mc <- if (!is.null(geno)) match_counting(pairs, geno, markers, settings$match_strict_pct, settings$match_loose_pct,
+                                           settings$match_min_typed_pct) else NULL
   list(clin = clin, who = who, base = base, pairs = pairs, match = mc, geno = geno,
        conc = if (!is.null(conc_res)) conc_res$data else NULL,
        drugs = drugs, bands = bands, markers = markers, settings = settings, issues = issues,
@@ -82,6 +90,13 @@ recurrence_table <- function(prep) {
 #' @export
 method_labels <- function(prep = NULL) {
   lab <- if (!is.null(prep$match)) attr(prep$match, "labels") else c(loose = "2/3", strict = "3/3")
+  if (identical(attr(prep$match, "rule"), "percent")) {
+    out <- c(uncorrected = "Uncorrected",
+             who_2of3 = paste0("Match counting (", lab[["loose"]], " of loci)"),
+             who_3of3 = paste0("Match counting (", lab[["strict"]], " of loci)"),
+             malrebay = "Bayesian (MalReBay)", aster = "ASTER")
+    return(setNames(tr(out, prep$settings$output_lang), names(out)))
+  }
   out <- c(uncorrected = "Uncorrected",
     who_2of3 = paste0("WHO ", lab[["loose"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (loose rule)" else ""),
     who_3of3 = paste0("WHO ", lab[["strict"]], " match counting", if (lab[["loose"]] == lab[["strict"]]) " (strict rule)" else ""),

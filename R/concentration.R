@@ -197,6 +197,22 @@ plot_conc_failure <- function(res) {
 # Multivariable linear regression of log concentration: site (or arm) adjusted
 # for dose, nutritional status, age (and optionally sex). Coefficients are
 # reported as geometric mean ratios (GMR).
+.gvif <- function(fit) {
+  X <- stats::model.matrix(fit); asg <- attr(X, "assign")
+  keep <- asg > 0; X <- X[, keep, drop = FALSE]; asg <- asg[keep]
+  labs <- attr(stats::terms(fit), "term.labels")
+  if (length(labs) < 2) return(NULL)
+  R <- suppressWarnings(stats::cor(X))
+  if (anyNA(R)) return(NULL)
+  dR <- det(R)
+  out <- vapply(seq_along(labs), function(j) {
+    i <- which(asg == j)
+    g <- det(R[i, i, drop = FALSE]) * det(R[-i, -i, drop = FALSE]) / dR
+    g^(1 / (2 * length(i)))
+  }, numeric(1))
+  stats::setNames(out, labs)
+}
+
 .conc_mvr <- function(d, prep) {
   s <- prep$settings
   covs_all <- c(dose = "art_mgkg_day", waz = "waz_clean", age = "age_years", sex = "sex")
@@ -235,6 +251,9 @@ plot_conc_failure <- function(res) {
     data.frame(term = rownames(co)[i], est = exp(co[i, 1]), lo = exp(ci[i, 1]), hi = exp(ci[i, 2]), p = co[i, 4])
   }
   fmt <- function(r) paste0(.f(r$est, 2), " (", .f(r$lo, 2), "\u2013", .f(r$hi, 2), ")")
+  # collinearity: generalised variance inflation factors of the adjusted model (Fox & Monette 1992)
+  gv <- .gvif(fadj)
+  gvf <- function(term) if (is.null(gv) || is.na(gv[term])) "" else .f(gv[[term]], 2)
   rows <- list()
   if (has_grp) {
     cr <- gmr(fit("grp"), "grp"); ad <- gmr(fadj, "grp")
@@ -244,12 +263,13 @@ plot_conc_failure <- function(res) {
     p_glob_ad <- tryCatch(stats::anova(fit(if (length(red)) red else "1"), fadj)[2, "Pr(>F)"], error = function(e) NA)
     rows[[length(rows) + 1]] <- data.frame(
       Variable = paste0(if (multi_drug) "Arm" else "Site", " (global test)"), `Crude GMR (95% CI)` = "",
-      `p (crude)` = .fp(p_glob_cr), `Adjusted GMR (95% CI)` = "", `p (adjusted)` = .fp(p_glob_ad), check.names = FALSE)
+      `p (crude)` = .fp(p_glob_cr), `Adjusted GMR (95% CI)` = "", `p (adjusted)` = .fp(p_glob_ad),
+      `GVIF^(1/(2 df))` = gvf("grp"), check.names = FALSE)
     for (j in seq_len(nrow(ad))) {
       rows[[length(rows) + 1]] <- data.frame(
         Variable = paste0("  ", sub("^grp", "", ad$term[j]), " vs ", ref),
         `Crude GMR (95% CI)` = fmt(cr[j, ]), `p (crude)` = .fp(cr$p[j]),
-        `Adjusted GMR (95% CI)` = fmt(ad[j, ]), `p (adjusted)` = .fp(ad$p[j]), check.names = FALSE)
+        `Adjusted GMR (95% CI)` = fmt(ad[j, ]), `p (adjusted)` = .fp(ad$p[j]), `GVIF^(1/(2 df))` = "", check.names = FALSE)
     }
   }
   for (k in names(covs)) {
@@ -257,12 +277,21 @@ plot_conc_failure <- function(res) {
     cr <- gmr(fit(v), v); ad <- gmr(fadj, v)
     rows[[length(rows) + 1]] <- data.frame(
       Variable = lab_all[[k]], `Crude GMR (95% CI)` = fmt(cr[1, ]), `p (crude)` = .fp(cr$p[1]),
-      `Adjusted GMR (95% CI)` = fmt(ad[1, ]), `p (adjusted)` = .fp(ad$p[1]), check.names = FALSE)
+      `Adjusted GMR (95% CI)` = fmt(ad[1, ]), `p (adjusted)` = .fp(ad$p[1]), `GVIF^(1/(2 df))` = gvf(v), check.names = FALSE)
   }
   n_pos <- nrow(d); n_cc <- nrow(dc)
+  L <- s$output_lang
+  short <- c(grp = if (multi_drug) "arm" else "site", art_mgkg_day = "dose (mg/kg/day)", waz_clean = "WAZ", age_years = "age",
+             sex = "sex", failure = "outcome")
+  model <- paste0("log(", s$conc_name, ") ~ ", paste(tr(short[terms_adj], L), collapse = " + "))
+  high <- if (!is.null(gv)) names(gv)[!is.na(gv) & gv > 2.2] else character()
+  high_lab <- tr(short[high], L)
   fn <- c(
     paste0("Linear regression of log day 7 ", s$conc_name, "; coefficients exponentiated as geometric mean ratios (GMR)."),
     if (s$conc_mvr_pop == "acpr") "Participants with ACPR only." else "All participants with a WHO outcome, adjusted for outcome.",
+    paste0("Adjusted model: ", model, "."),
+    if (!is.null(gv)) "Collinearity: GVIF^(1/(2 df)), generalised variance inflation factor of each variable in the adjusted model; values above 2.2 (equivalent to VIF > 5) indicate relevant collinearity." else NULL,
+    if (length(high)) paste0("Possible collinearity: ", paste(high_lab, collapse = ", "), ".") else NULL,
     paste0("Crude: one variable at a time; adjusted: all variables in the table. Both fitted on the same ", n_cc,
            " participants with complete data", if (n_pos > n_cc) paste0(" (", n_pos - n_cc, " excluded for missing covariates)") else "", "."),
     if ("waz" %in% names(covs)) "WAZ is not defined above 10 years: older participants are excluded from the adjusted model; remove WAZ from the covariates (Settings) to include them." else NULL,

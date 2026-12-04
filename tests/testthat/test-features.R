@@ -78,3 +78,48 @@ test_that("interface dictionary is complete in the three languages", {
   expect_equal(TESefficacy:::.ui("data_line", "pt", 10L, 2L, 3L, 1L, 0L),
                "10 pacientes em 2 braços; 3 falhas terapêuticas tardias, 1 com genótipos do dia 0 e da recorrência; 0 aviso(s).")
 })
+
+test_that("long-format and amplicon allele files are read; percentage match rules apply", {
+  s <- simulate_tes(15, seed = 8)
+  cl <- clinical_from_df(s$clinical)
+  # long template example round trip
+  f <- tempfile(fileext = ".xlsx"); write_template("genotypes", f, "pt")
+  g <- genotypes_from_df(TESefficacy:::.read_any(f))
+  expect_equal(nrow(g$samples), 2); expect_true(all(c("msp1", "msp2", "POLYA") %in% g$alleles$locus))
+  # amplicon allele table with sample sheet
+  smp <- unique(s$genotypes[, c("id", "day")])
+  tg <- paste0("T", 1:30)
+  al <- do.call(rbind, lapply(seq_len(nrow(smp)), function(i) {
+    set.seed(if (smp$day[i] == 0) i else i * 7)
+    data.frame(sample_name = paste0("S", i), target_name = tg, pseudocigar_masked = sample(c(NA, "10A", "20T", "33G"), 30, TRUE),
+               asv_masked = "x", reads = 50)
+  }))
+  sh <- data.frame(sample_name = paste0("S", seq_len(nrow(smp))), id = smp$id, day = smp$day)
+  conv <- ampseq_to_long(al, sh)
+  expect_true(any(conv$data$allele == "."))   # empty pseudoCIGAR = reference allele
+  ge <- genotypes_from_df(conv$data, clinical_ids = cl$data$id)
+  expect_equal(length(unique(ge$alleles$locus)), 30)
+  p <- prepare_tes(cl, ge, settings = default_settings())
+  expect_identical(attr(p$match, "rule"), "percent")
+  expect_true(all(p$match$call_strict %in% c("R", "NI", "IND")))
+  expect_match(method_labels(p)[["who_3of3"]], "98%")
+})
+
+test_that("Table 10e reports the model and collinearity", {
+  s <- simulate_tes(40, seed = 3)
+  cl <- clinical_from_df(s$clinical); co <- concentration_from_df(s$concentration, cl$data$id)
+  r <- finalize_tes(prepare_tes(cl, NULL, co, settings = default_settings()))
+  expect_true("GVIF^(1/(2 df))" %in% names(r$tables$t10e$data))
+  expect_true(any(grepl("^Adjusted model: log\\(", r$tables$t10e$footnote)))
+})
+
+test_that("Table 1 rows, Table 3 days and table image exports follow the options", {
+  s <- simulate_tes(30, seed = 9); cl <- clinical_from_df(s$clinical)
+  st <- default_settings(); st$t1_group <- c("WTH", "VIO", "SPP"); st$t1_rows <- "LFU"; st$t3_days <- 3
+  r <- finalize_tes(prepare_tes(cl, settings = st))
+  expect_true("Withdrawn (WTH, VIO, SPP)" %in% r$tables$t1$data$row)
+  expect_false("Protocol violation" %in% r$tables$t1$data$row)
+  expect_equal(r$tables$t3$data$row, "Day 3")
+  expect_match(r$tables$t2$data[[3]][grep("Age", r$tables$t2$data$row)[1]], "\n(", fixed = TRUE)
+  f <- tempfile(fileext = ".pdf"); export_table(r$tables$t1, f); expect_true(file.size(f) > 0)
+})

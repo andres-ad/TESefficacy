@@ -83,11 +83,15 @@ render_report <- function(res, path, format = c("html", "docx"), title = NULL) {
 #' All figures of a results object
 #' @return named list of list(plot, width, height) (inches)
 #' @export
+# KM figure height: about 3.8 inches per row of drug panels (two panels per row)
+.km_height <- function(res) 1.4 + 3.8 * ceiling(length(unique(res$who$drug)) / 2)
+
 all_figures <- function(res) {
   f <- list()
   add <- function(name, p, w = 8, h = 5) if (!is.null(p)) f[[name]] <<- list(plot = p, width = w, height = h)
-  add("km_uncorrected", plot_km(res, "uncorrected"), 8, 6)
-  for (m in names(res$methods)) add(paste0("km_", m), plot_km(res, m), 8, 6)
+  kh <- .km_height(res)
+  add("km_uncorrected", plot_km(res, "uncorrected"), 9, kh)
+  for (m in names(res$methods)) add(paste0("km_", m), plot_km(res, m), 9, kh)
   add("forest_km", plot_forest(res, "KM"), 8, 6)
   add("forest_pp", plot_forest(res, "PP"), 8, 6)
   add("recurrence_probabilities", plot_probabilities(res), 8, 9)
@@ -184,7 +188,26 @@ export_figures <- function(res, path, formats = c("pdf", "png")) {
 #' Export one table: Excel (formatted, ready to paste into documents) or Word
 #' @export
 export_table <- function(tab, path, arms = NULL) {
-  if (tolower(tools::file_ext(path)) == "docx") {
+  ext <- tolower(tools::file_ext(path))
+  if (ext %in% c("png", "pdf")) {
+    # images: the title goes into the table (captions are not drawn), footnotes wrap at the table width
+    ft <- tes_flextable(tab, arms, width = 10)
+    ft <- flextable::add_header_lines(ft, tab$title)
+    ft <- flextable::bg(ft, i = 1, bg = "white", part = "header")
+    ft <- flextable::color(ft, i = 1, color = "black", part = "header")
+    ft <- flextable::align(ft, i = 1, align = "left", part = "header")
+    ft <- flextable::fontsize(ft, i = 1, size = 10, part = "header")
+    ft <- flextable::border_remove(ft)
+    ft <- flextable::hline(ft, i = 1, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "header")
+    ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "body")
+    if (ext == "png") return(invisible(flextable::save_as_image(ft, path, res = 300)))
+    gr <- flextable::gen_grob(ft, fit = "fixed", just = "center"); dims <- dim(gr)
+    grDevices::cairo_pdf(path, width = dims$width + 0.3, height = dims$height + 0.3)
+    on.exit(grDevices::dev.off())
+    plot(gr)
+    return(invisible(path))
+  }
+  if (ext == "docx") {
     ft <- tes_flextable(tab, arms, width = 9)
     flextable::save_as_docx(ft, path = path, pr_section = officer::prop_section(
       page_size = officer::page_size(orient = "landscape")))

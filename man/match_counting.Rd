@@ -4,7 +4,15 @@
 \alias{match_counting}
 \title{WHO match-counting classification (2/3 and 3/3 rules)}
 \usage{
-match_counting(pairs, geno, markers = geno$markers)
+match_counting(
+  pairs,
+  geno,
+  markers = geno$markers,
+  strict_pct = 98,
+  loose_pct = 95,
+  min_typed_pct = 50,
+  max_loci_count_rule = 6
+)
 }
 \description{
 With L loci (3 for msp1/msp2/third marker), the loose rule needs
