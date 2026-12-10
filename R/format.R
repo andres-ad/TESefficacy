@@ -85,7 +85,7 @@
 #' Lists, in order of first appearance, the abbreviations used in `texts` that
 #' are not already defined there ("ACPR: ..." or "ACPR, ...").
 #' @return a string ("Abbreviations: ACPR, adequate ...; ...") or NULL
-#' @keywords internal
+#' @noRd
 .abbrev_line <- function(texts, lang = "en", drugs = default_drugs(), defined = character()) {
   txt <- paste(unlist(texts), collapse = " \n ")
   if (!nzchar(txt)) return(NULL)
