@@ -629,7 +629,7 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
 
 # Characters outside CP1252 replaced for the PDF device (indents use an em space)
 .pdf_safe_tab <- function(tab) {
-  f <- function(x) if (is.character(x)) gsub("\u2003", "\u00a0\u00a0\u00a0", x, fixed = TRUE) else x
+  f <- function(x) if (is.character(x)) gsub("\u03b1", "alpha", gsub("\u2003", "\u00a0\u00a0\u00a0", x, fixed = TRUE), fixed = TRUE) else x
   tab$data[] <- lapply(tab$data, f); tab$title <- f(tab$title); tab$footnote <- f(tab$footnote)
   tab
 }

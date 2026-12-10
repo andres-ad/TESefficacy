@@ -171,53 +171,193 @@ matching_markers <- function(markers, geno, matching = c("auto", "exact", "toler
   markers
 }
 
-#' Match counting with exact vs tolerance matching
+#' Fragment sizes off the allele grid
 #'
-#' Repeats WHO match counting with identical sizes (tolerance 0) and with the
-#' marker tolerances (`tolerance_bp`), lists the pairs and loci whose call
-#' changes (with the day 0 and recurrence sizes) and the effect on 2/3 and 3/3
-#' efficacy (per protocol and Kaplan-Meier).
-#' @return list(loci = per-locus changes, pairs = per-pair calls, efficacy = estimates under both)
+#' Lab-binned capillary electrophoresis sizes lie on a grid of known alleles
+#' (here every `step` bp). Lists the sizes that are not on the grid, by
+#' sample, marker (allelic family) and size, with the nearest grid allele and
+#' whether it is within `within` bp (the binning window of GeneMapper/Peak
+#' Scanner), so they can be checked against the raw export.
+#' @return data frame: id, day, marker, locus, size, nearest, distance, within_window
 #' @export
-matching_sensitivity <- function(prep) {
+allele_grid_check <- function(geno, markers = geno$markers, step = 3, within = 1.5) {
+  al <- geno$alleles
+  frag <- markers$marker[markers$binning_method != "exact"]
+  x <- al[al$marker %in% frag & !is.na(al$size), , drop = FALSE]
+  near <- round(x$size / step) * step
+  off <- abs(x$size - near) > 1e-9
+  out <- data.frame(id = x$id, day = x$day, marker = x$marker, locus = x$locus, size = x$size,
+                    nearest = near, distance = x$size - near, stringsAsFactors = FALSE)[off, , drop = FALSE]
+  out$within_window <- abs(out$distance) <= within + 1e-9
+  rownames(out) <- NULL
+  out[order(out$marker, out$size, out$id), ]
+}
+
+#' Snap off-grid fragment sizes to the nearest known allele
+#'
+#' Sizes within `within` bp of a grid allele (every `step` bp) are set to that
+#' allele; sizes farther away are kept. Use after checking the sizes listed by
+#' [allele_grid_check()] against the raw fragment-analysis export.
+#' @param markers markers to snap (default: all fragment-size markers)
+#' @return `geno` with corrected sizes (attribute `snapped`: the changes)
+#' @export
+snap_alleles <- function(geno, markers = NULL, step = 3, within = 1.5) {
+  ck <- allele_grid_check(geno, geno$markers, step, within)
+  if (!is.null(markers)) ck <- ck[ck$marker %in% markers, ]
+  ck <- ck[ck$within_window, ]
+  al <- geno$alleles
+  for (i in seq_len(nrow(ck))) {
+    k <- which(al$id == ck$id[i] & al$day == ck$day[i] & al$marker == ck$marker[i] & abs(al$size - ck$size[i]) < 1e-9)
+    al$size[k] <- ck$nearest[i]; al$allele[k] <- as.character(ck$nearest[i])
+  }
+  geno$alleles <- unique(al)
+  if (!is.null(geno$samples) && "n_alleles" %in% names(geno$samples)) {
+    n <- stats::aggregate(allele ~ id + day, unique(geno$alleles[, c("id", "day", "marker", "allele")]), length)
+    m <- match(paste(geno$samples$id, geno$samples$day), paste(n$id, n$day))
+    geno$samples$n_alleles <- ifelse(is.na(m), geno$samples$n_alleles, n$allele[m])
+  }
+  attr(geno, "snapped") <- ck
+  geno
+}
+
+#' Distinct sizes and allele bins by marker
+#'
+#' For each fragment-size marker (allelic family): distinct sizes, sizes off
+#' the allele grid, and the number of bins and the widest bin with exact
+#' alleles, pairwise binning and chained binning at the marker tolerance
+#' (`tolerance_bp`, the MalReBay repeat length).
+#' @export
+allele_bin_summary <- function(geno, markers = geno$markers, step = 3) {
+  al <- geno$alleles
+  frag <- markers[markers$binning_method != "exact" & markers$marker %in% unique(al$marker), , drop = FALSE]
+  if (!nrow(frag)) return(NULL)
+  bins <- function(tol, method) {
+    mk <- markers; mk$match_tol_bp <- ifelse(mk$binning_method != "exact", tol(mk), NA)
+    attr(bin_alleles(al[al$marker %in% frag$marker, ], mk, method), "bins")
+  }
+  b0 <- bins(function(mk) 0, "pairwise"); bp <- bins(function(mk) mk$tolerance_bp, "pairwise"); bc <- bins(function(mk) mk$tolerance_bp, "chained")
+  do.call(rbind, lapply(frag$marker, function(m) {
+    x <- al$size[al$marker == m & !is.na(al$size)]
+    w <- function(b) { y <- b[b$marker == m, ]; c(nrow(y), if (nrow(y)) max(y$width) else NA) }
+    data.frame(marker = m, locus = frag$locus[frag$marker == m], tolerance_bp = frag$tolerance_bp[frag$marker == m],
+               n_fragments = length(x), n_distinct = length(unique(x)),
+               n_off_grid = sum(abs(x - round(x / step) * step) > 1e-9),
+               bins_exact = w(b0)[1], bins_pairwise = w(bp)[1], widest_pairwise = w(bp)[2],
+               bins_chained = w(bc)[1], widest_chained = w(bc)[2], stringsAsFactors = FALSE)
+  }))
+}
+
+#' Matching tolerance variants for [matching_sensitivity()]
+#'
+#' Each variant is a function of the marker table giving the matching
+#' tolerance (bp) of each marker: `exact` (0), `tolerance` (the marker
+#' tolerance, i.e. the MalReBay repeat lengths: 2 bp msp1/msp2, 3 bp
+#' poly-alpha) and `one_bin_msp` (one 3 bp bin for msp1/msp2, exact for
+#' poly-alpha and other markers).
+#' @export
+matching_variants <- function() list(
+  exact = function(mk) ifelse(mk$binning_method != "exact", 0, NA),
+  tolerance = function(mk) ifelse(mk$binning_method != "exact", mk$tolerance_bp, NA),
+  one_bin_msp = function(mk) ifelse(mk$binning_method == "msp_glurp" & mk$locus %in% c("msp1", "msp2"), 3,
+                                    ifelse(mk$binning_method != "exact", 0, NA)))
+
+#' Match counting under several allele-matching tolerances
+#'
+#' Repeats WHO match counting with each tolerance variant (default: exact,
+#' the marker tolerances and one 3 bp bin for msp1/msp2 only), lists the pairs
+#' and loci whose call differs from the first variant (with the sample IDs and
+#' the day 0 and recurrence sizes) and gives 2/3 and 3/3 efficacy (per protocol
+#' and Kaplan-Meier) under each variant.
+#' @param variants named list of functions (see [matching_variants()])
+#' @param ids optional patient IDs to show first in `detail` (e.g. recurrences to check)
+#' @return list(loci = per-locus changes vs the first variant, pairs = calls under
+#'   each variant, efficacy, detail = per-locus calls and sizes of `ids`, tolerances)
+#' @export
+matching_sensitivity <- function(prep, variants = matching_variants(), ids = NULL) {
   if (is.null(prep$geno)) return(NULL)
   s <- prep$settings
-  mk0 <- prep$markers; mk0$match_tol_bp <- ifelse(mk0$binning_method != "exact", 0, NA)
-  mk1 <- prep$markers; mk1$match_tol_bp <- ifelse(mk1$binning_method != "exact", mk1$tolerance_bp, NA)
-  args <- list(prep$pairs, prep$geno, strict_pct = s$match_strict_pct, loose_pct = s$match_loose_pct, min_typed_pct = s$match_min_typed_pct)
-  m0 <- do.call(match_counting, c(args[1:2], list(markers = mk0), args[-(1:2)]))
-  m1 <- do.call(match_counting, c(args[1:2], list(markers = mk1), args[-(1:2)]))
-  if (is.null(m0) || is.null(m1)) return(NULL)
+  run <- function(f) {
+    mk <- prep$markers; mk$match_tol_bp <- f(mk)
+    match_counting(prep$pairs, prep$geno, mk, s$match_strict_pct, s$match_loose_pct, s$match_min_typed_pct)
+  }
+  mm <- lapply(variants, run)
+  if (any(vapply(mm, is.null, logical(1)))) return(NULL)
+  m0 <- mm[[1]]; v <- names(variants)
   loci <- attr(m0, "loci")
-  m1 <- m1[match(m0$id, m1$id), ]
+  for (k in v) mm[[k]] <- mm[[k]][match(m0$id, mm[[k]]$id), ]
   al <- prep$geno$alleles
   sz <- function(id, day, l) { x <- al[al$id == id & al$day == day & al$locus == l, ]
     if (!nrow(x)) return("")
     paste(paste0(ifelse(x$marker == x$locus, "", paste0(x$marker, " ")), x$allele), collapse = ", ") }
   rec_day <- prep$pairs$rec_day[match(m0$id, prep$pairs$id)]
-  lc <- do.call(rbind, lapply(loci, function(l) {
-    ch <- which(m0[[l]] != m1[[l]])
+  arm <- prep$pairs$arm[match(m0$id, prep$pairs$id)]
+  lc <- do.call(rbind, lapply(v[-1], function(k) do.call(rbind, lapply(loci, function(l) {
+    ch <- which(m0[[l]] != mm[[k]][[l]])
     if (!length(ch)) return(NULL)
-    data.frame(id = m0$id[ch], arm = prep$pairs$arm[match(m0$id[ch], prep$pairs$id)], locus = l,
-               exact = m0[[l]][ch], tolerance = m1[[l]][ch],
+    data.frame(id = m0$id[ch], arm = arm[ch], locus = l, variant = k, call_ref = m0[[l]][ch], call_variant = mm[[k]][[l]][ch],
                day0_alleles = mapply(sz, m0$id[ch], 0, l), recurrence_day = rec_day[ch],
                recurrence_alleles = mapply(sz, m0$id[ch], rec_day[ch], l), stringsAsFactors = FALSE)
-  }))
-  pr <- data.frame(id = m0$id, arm = prep$pairs$arm[match(m0$id, prep$pairs$id)],
-                   who_2of3_exact = m0$call_loose, who_2of3_tolerance = m1$call_loose,
-                   who_3of3_exact = m0$call_strict, who_3of3_tolerance = m1$call_strict, stringsAsFactors = FALSE)
-  pr$changed <- pr$who_2of3_exact != pr$who_2of3_tolerance | pr$who_3of3_exact != pr$who_3of3_tolerance
-  # efficacy under both
-  ids <- prep$pairs$id
-  full <- function(call) { v <- stats::setNames(rep(NA_real_, length(ids)), ids); v[m0$id] <- call_to_p(call); v }
+  }))))
+  if (!is.null(lc)) { names(lc)[names(lc) == "call_ref"] <- paste0("call_", v[1]); rownames(lc) <- NULL }
+  pr <- data.frame(id = m0$id, arm = arm, stringsAsFactors = FALSE)
+  for (k in v) { pr[[paste0("who_2of3_", k)]] <- mm[[k]]$call_loose; pr[[paste0("who_3of3_", k)]] <- mm[[k]]$call_strict }
+  c2 <- as.matrix(pr[, paste0("who_2of3_", v), drop = FALSE]); c3 <- as.matrix(pr[, paste0("who_3of3_", v), drop = FALSE])
+  pr$changed <- apply(c2, 1, function(z) length(unique(z)) > 1) | apply(c3, 1, function(z) length(unique(z)) > 1)
+  pids <- prep$pairs$id
+  full <- function(call) { x <- stats::setNames(rep(NA_real_, length(pids)), pids); x[m0$id] <- call_to_p(call); x }
   lab <- method_labels(prep)
-  ms <- list(tes_method("who_2of3_exact", paste(lab[["who_2of3"]], "(exact)"), full(m0$call_loose)),
-             tes_method("who_2of3_tolerance", paste(lab[["who_2of3"]], "(tolerance)"), full(m1$call_loose)),
-             tes_method("who_3of3_exact", paste(lab[["who_3of3"]], "(exact)"), full(m0$call_strict)),
-             tes_method("who_3of3_tolerance", paste(lab[["who_3of3"]], "(tolerance)"), full(m1$call_strict)))
+  ms <- unlist(lapply(v, function(k) list(
+    tes_method(paste0("who_2of3_", k), paste0(lab[["who_2of3"]], " (", k, ")"), full(mm[[k]]$call_loose)),
+    tes_method(paste0("who_3of3_", k), paste0(lab[["who_3of3"]], " (", k, ")"), full(mm[[k]]$call_strict)))), recursive = FALSE)
   e <- efficacy_table(prep$who, ms, "any", s$early_day, s$ind, s$n_draws)
   e <- e[e$method != "uncorrected", c("arm", "analysis", "method", "n", "failures", "est", "lower", "upper")]
-  list(loci = lc, pairs = pr, efficacy = e,
-       tolerances = data.frame(marker = prep$markers$marker, tolerance_bp = prep$markers$tolerance_bp,
-                               used = .match_tol(prep$markers), stringsAsFactors = FALSE))
+  det <- NULL
+  if (length(ids)) {
+    det <- do.call(rbind, lapply(intersect(ids, m0$id), function(u) do.call(rbind, lapply(loci, function(l) {
+      i <- match(u, m0$id)
+      data.frame(id = u, locus = l, day0_alleles = sz(u, 0, l), recurrence_alleles = sz(u, rec_day[i], l),
+                 t(stats::setNames(vapply(v, function(k) mm[[k]][[l]][i], ""), paste0("call_", v))), stringsAsFactors = FALSE, check.names = FALSE)
+    }))))
+  }
+  tol <- data.frame(marker = prep$markers$marker, stringsAsFactors = FALSE)
+  for (k in v) tol[[k]] <- variants[[k]](prep$markers)
+  list(loci = lc, pairs = pr, efficacy = e, detail = det, tolerances = tol)
+}
+
+#' Recompute match counting with another allele-matching mode
+#'
+#' Returns `prep` with `match_tol_bp` set for `matching` ("exact", "tolerance"
+#' or "auto") and match counting recomputed; classifier results are dropped
+#' (rerun them, e.g. [run_aster_prep()]).
+#' @export
+with_allele_matching <- function(prep, matching = c("exact", "tolerance", "auto")) {
+  matching <- match.arg(matching)
+  prep$settings$allele_matching <- matching
+  prep$markers <- matching_markers(prep$markers, prep$geno, matching)
+  s <- prep$settings
+  prep$match <- match_counting(prep$pairs, prep$geno, prep$markers, s$match_strict_pct, s$match_loose_pct, s$match_min_typed_pct)
+  prep$malrebay <- NULL; prep$aster <- NULL
+  prep[c("methods", "efficacy", "recurrences", "tables")] <- NULL
+  prep
+}
+
+#' Compare two analyses: recurrence calls, P(R) and efficacy
+#' @param a,b results of [finalize_tes()]
+#' @param labels names of the two analyses
+#' @return list(recurrences, efficacy) with the values of both analyses side by side
+#' @export
+compare_results <- function(a, b, labels = c("a", "b")) {
+  cols <- intersect(c("who_2of3", "who_3of3", "malrebay_p", "aster_p"), intersect(names(a$recurrences), names(b$recurrences)))
+  ra <- a$recurrences[, c("id", "arm", cols)]; rb <- b$recurrences[, c("id", cols)]
+  r <- merge(ra, rb, by = "id", suffixes = paste0("_", labels))
+  for (k in intersect(cols, c("malrebay_p", "aster_p"))) r[[paste0(k, "_diff")]] <- r[[paste0(k, "_", labels[2])]] - r[[paste0(k, "_", labels[1])]]
+  ch <- rep(FALSE, nrow(r))
+  for (k in intersect(cols, c("who_2of3", "who_3of3"))) ch <- ch | (r[[paste0(k, "_", labels[1])]] %in% NA) != (r[[paste0(k, "_", labels[2])]] %in% NA) |
+    (!is.na(r[[paste0(k, "_", labels[1])]]) & r[[paste0(k, "_", labels[1])]] != r[[paste0(k, "_", labels[2])]])
+  r$call_changed <- ch
+  ea <- a$efficacy$primary; eb <- b$efficacy$primary
+  k <- c("arm", "analysis", "method")
+  e <- merge(ea[, c(k, "failures", "est", "lower", "upper")], eb[, c(k, "failures", "est", "lower", "upper")], by = k, suffixes = paste0("_", labels))
+  e$est_diff <- e[[paste0("est_", labels[2])]] - e[[paste0("est_", labels[1])]]
+  list(recurrences = r[order(r$arm, r$id), ], efficacy = e[order(e$method, e$analysis, e$arm), ])
 }

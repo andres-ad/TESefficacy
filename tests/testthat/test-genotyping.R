@@ -44,9 +44,24 @@ test_that("diversity: sample-size corrected He and matching sensitivity", {
   expect_equal(dv$he[1], n / (n - 1) * (1 - sum(x$freq^2)))
   ms <- matching_sensitivity(prep)
   expect_true(all(c("loci", "pairs", "efficacy") %in% names(ms)))
-  expect_true(all(ms$efficacy$method %in% c("who_2of3_exact", "who_2of3_tolerance", "who_3of3_exact", "who_3of3_tolerance")))
-  # exact is never more permissive than the tolerance
-  expect_false(any(ms$loci$exact == "R" & ms$loci$tolerance == "NI"))
+  expect_true(all(c("who_2of3_exact", "who_2of3_tolerance", "who_3of3_one_bin_msp") %in% ms$efficacy$method))
+  # exact is never more permissive than a tolerance
+  expect_false(any(ms$loci$call_exact == "R" & ms$loci$call_variant == "NI"))
+  # one-bin variant: poly-alpha exact, msp1/msp2 3 bp
+  expect_equal(ms$tolerances$one_bin_msp[ms$tolerances$marker == "POLYA"], 0)
+  expect_equal(ms$tolerances$one_bin_msp[ms$tolerances$marker == "K1"], 3)
+  d <- matching_sensitivity(prep, ids = ms$pairs$id[1])$detail
+  expect_equal(unique(d$id), ms$pairs$id[1])
+  # grid check and snapping
+  g <- prep$geno; g$alleles$size[1] <- g$alleles$size[1] + 1
+  og <- allele_grid_check(g, step = 3)
+  expect_true(nrow(og) >= 1)
+  sn <- snap_alleles(g, step = 3)
+  expect_equal(nrow(allele_grid_check(sn, step = 3)), sum(!og$within_window))
+  bs <- allele_bin_summary(prep$geno)
+  expect_true(all(bs$widest_pairwise <= bs$tolerance_bp))
+  p2 <- with_allele_matching(prep, "tolerance")
+  expect_true(all(p2$markers$match_tol_bp[p2$markers$binning_method != "exact"] == p2$markers$tolerance_bp[p2$markers$binning_method != "exact"]))
   skip_if_not(aster_available())
   a1 <- run_aster_prep(prep); a2 <- run_aster_prep(prep, coi = "highest")
   expect_equal(a2$params[[1]]$coi_rule, "highest")

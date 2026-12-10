@@ -72,6 +72,14 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
                          message = .msg(if (ck$sizes[i] == "binned") "geno_sizes_binned" else "geno_sizes_raw", clin_res$lang,
                                         ck$marker[i], ck$n_distinct[i], tol))
   }
+  if (!is.null(geno) && !is.null(ck)) {
+    og <- allele_grid_check(geno, markers)
+    nfr <- sum(geno$alleles$marker %in% ck$marker)
+    # sizes mostly on a 3 bp grid (binned by the lab): list those off it
+    if (nrow(og) && nrow(og) < 0.2 * nfr)
+      issues <- .add_issue(issues, "info", "genotypes", message = .msg("geno_off_grid", clin_res$lang, nrow(og), nfr,
+                           paste(utils::head(paste0(og$id, " d", og$day, " ", og$marker, " ", og$size), 12), collapse = "; ")))
+  }
   if (!is.null(conc_res) && !is.null(conc_res$data))
     issues <- rbind(issues, .conc_issues(conc_res$data, settings$conc_lloq, clin_res$lang))
   pairs <- recurrence_pairs(who, geno, settings$early_day)

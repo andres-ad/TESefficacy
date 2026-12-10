@@ -4,7 +4,25 @@
 \alias{plot_concentration}
 \title{Day 7 concentration by outcome}
 \usage{
-plot_concentration(res, by = c("outcome", "outcome_geno", "site"))
+plot_concentration(
+  res,
+  by = c("outcome", "outcome_geno", "site"),
+  facet = TRUE,
+  tests = TRUE,
+  log_y = FALSE
+)
+}
+\arguments{
+\item{by}{"outcome" (ACPR vs treatment failure), "outcome_geno" (ACPR,
+recrudescence, new infection by the primary classification) or "site"
+(ACPR only)}
+
+\item{facet}{for `"outcome_geno"`: one panel per site and one for all sites}
+
+\item{tests}{for `"outcome_geno"`: brackets with the adjusted p-values of
+[conc_outcome_tests()] (all sites: site-adjusted regression)}
+
+\item{log_y}{log10 concentration axis}
 }
 \description{
 Day 7 concentration by outcome

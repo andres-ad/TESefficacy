@@ -4,8 +4,29 @@
 \alias{conc_data}
 \title{Concentration analysis data}
 \usage{
-conc_data(prep)
+conc_data(prep, blq = NULL, lloq = NULL)
+}
+\arguments{
+\item{lloq}{LLOQ in `settings$conc_unit` (default `settings$conc_lloq`)}
+}
+\value{
+data frame with `d7_conc` (after BLQ handling), `d7_conc_raw` and `blq_any`
 }
 \description{
-Concentration analysis data
+Day 7 concentrations of the arms in `settings$conc_drug` with a WHO
+outcome, merged with baseline covariates and the outcome by the primary
+recurrence classification.
+}
+\details{
+Values below the limit of quantification (BLQ) are the values flagged as
+BLQ in the lab file, concentrations of zero or below, and (when the LLOQ is
+known) values below the LLOQ. Handling (`blq`, default
+`settings$conc_blq`):
+* `"auto"`: `"impute"` when the LLOQ is set, otherwise `"none"`;
+* `"none"`: values are kept as reported (rank-based summaries and tests
+  include them; log-scale models exclude concentrations of zero);
+* `"impute"`: every BLQ value is set to LLOQ/2. Values the lab already set
+  to LLOQ/2 are unchanged (the value is set, not halved), so nothing is
+  imputed twice;
+* `"exclude"`: BLQ values are dropped (sensitivity analysis).
 }

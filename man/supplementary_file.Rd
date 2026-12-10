@@ -10,7 +10,8 @@ supplementary_file(
   format = NULL,
   title = NULL,
   sections = setdiff(supplementary_sections(), "main"),
-  orientation = c("auto", "portrait", "landscape")
+  orientation = c("auto", "portrait", "landscape"),
+  land_tables = TRUE
 )
 }
 \arguments{
@@ -25,12 +26,17 @@ supplementary_file(
 \item{sections}{any of [supplementary_sections()]: "methods" (methods and
 settings), "data" (data checks and plausibility), "recurrence" (recurrence
 classification), "efficacy" (efficacy by method and forest plots), "km"
-(Kaplan-Meier curves), "concentration" (day 7 drug concentration) and
+(Kaplan-Meier curves), "concentration" (day 7 drug concentration),
+"diversity" (marker diversity, Table S8 and Figure S4) and
 "main" (participants, baseline, early response and outcomes, i.e. the
 tables usually in the main text; off by default)}
 
 \item{orientation}{"auto" (landscape when there are more than 6 study arms),
 "portrait" or "landscape"}
+
+\item{land_tables}{put the wide tables (S2 genotyping by participant, S3
+agreement, S4 per protocol, S5 Kaplan-Meier) on landscape pages of a
+portrait document}
 }
 \description{
 Write the Supplementary File of an analysis
