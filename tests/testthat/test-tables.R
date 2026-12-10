@@ -38,3 +38,23 @@ test_that("indeterminate reasons", {
   expect_true(all(ir$reason %in% c("Recurrence sample negative or failed", "Day 0 sample missing, negative or failed",
                                    "Recurrence not genotyped", "Marker needed for the call not typed")))
 })
+
+test_that("Supplementary File: fixed numbering, landscape wide tables, abbreviations", {
+  r <- .sim_res_b()
+  b <- TESefficacy:::.supp_blocks(r, setdiff(supplementary_sections(), "main"), NULL, 6.5)
+  tabs <- Filter(function(x) x$type == "table", b)
+  nums <- vapply(tabs, function(x) x$number, "")
+  expect_true(all(c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8") %in% nums))
+  expect_equal(nums[1:2], c("SM1", "SM2"))
+  expect_true(all(vapply(tabs[nums %in% c("S2", "S3", "S4", "S5")], function(x) isTRUE(x$landscape), TRUE)))
+  s4 <- tabs[[which(nums == "S4")]]
+  expect_true(any(grepl("^Abbreviations: ", s4$tab$footnote)))
+  figs <- vapply(Filter(function(x) x$type == "figure", b), function(x) x$label, "")
+  expect_true(all(c("Figure S1. ", "Figure S3. ", "Figure S4. ") %in% figs))
+  expect_false(any(grepl("iterations|0, 10, 1000", vapply(Filter(function(x) x$type == "p", b), function(x) x$text, ""))))
+})
+
+test_that("italics split", {
+  sp <- TESefficacy:::.split_ital("Alleles of msp1 and msp2, n/N, p-values; Np no")
+  expect_equal(sp$txt[sp$ital], c("msp1", "msp2", "n", "N", "p"))
+})

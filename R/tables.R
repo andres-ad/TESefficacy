@@ -470,15 +470,21 @@ tes_flextable <- function(tab, arms = NULL, width = NULL) {
     ft <- flextable::align(ft, j = arm_cols, align = "center", part = "all")
     ft <- flextable::bold(ft, j = "row", part = "body")
   }
+  if (length(tab$footnote)) ft <- flextable::add_footer_lines(ft, tab$footnote)
+  # gene names and n, N, p in italics (before the text styles, which the new chunks inherit)
+  ft <- .italicize_ft(ft)
   ft <- flextable::bg(ft, bg = "#1a1a1a", part = "header")
   ft <- flextable::color(ft, color = "white", part = "header")
   ft <- flextable::bold(ft, part = "header")
   ft <- flextable::fontsize(ft, size = 9, part = "all")
   ft <- flextable::set_caption(ft, tab$title)
-  if (length(tab$footnote)) ft <- flextable::add_footer_lines(ft, tab$footnote)
   ft <- flextable::font(ft, fontname = "Arial", part = "all")
   ft <- flextable::fontsize(ft, size = 8, part = "footer")
   ft <- flextable::padding(ft, padding.top = 2, padding.bottom = 2, padding.left = 3, padding.right = 3, part = "all")
+  ft <- flextable::padding(ft, padding.top = 0.5, padding.bottom = 0.5, part = "footer")
+  ft <- flextable::line_spacing(ft, space = 1, part = "all")
+  # long tables: light separators between rows
+  if (isTRUE(tab$separators)) ft <- flextable::border_inner_h(ft, border = officer::fp_border(color = "#C8C8C8", width = 0.4), part = "body")
   ft <- flextable::autofit(ft)
   if (!is.null(width)) ft <- flextable::fit_to_width(ft, max_width = width)
   ft
@@ -527,6 +533,9 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   ft <- flextable::width(ft, width = w)
   if (title) {
     ft <- flextable::add_header_lines(ft, tab$title)
+    sp <- .split_ital(tab$title)
+    if (any(sp$ital)) ft <- flextable::compose(ft, i = 1, j = 1, part = "header",
+      value = do.call(flextable::as_paragraph, lapply(seq_len(nrow(sp)), function(k) if (sp$ital[k]) flextable::as_i(sp$txt[k]) else flextable::as_chunk(sp$txt[k]))))
     ft <- flextable::bg(ft, i = 1, bg = "white", part = "header")
     ft <- flextable::color(ft, i = 1, color = "black", part = "header")
     ft <- flextable::align(ft, i = 1, align = "left", part = "header")
@@ -535,6 +544,7 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
     ft <- flextable::border_remove(ft)
     ft <- flextable::hline(ft, i = 1, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "header")
     ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "body")
+    if (isTRUE(tab$separators)) ft <- flextable::border_inner_h(ft, border = officer::fp_border(color = "#C8C8C8", width = 0.4), part = "body")
   }
   attr(ft, "tes_layout") <- list(size = sz, widths = w)
   ft
@@ -557,7 +567,8 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
 
 # Width (inches) of the longest word of each string, Arial/Helvetica metrics
 .word_width <- function(x, size, bold = FALSE) {
-  x <- unique(unlist(strsplit(as.character(x[!is.na(x)]), "[[:space:]]+")))
+  # text wraps at spaces and line breaks only (not at non-breaking spaces)
+  x <- unique(unlist(strsplit(as.character(x[!is.na(x)]), "[ \t\n]+")))
   x <- x[nzchar(x)]
   if (!length(x)) return(0)
   old <- grDevices::dev.cur()
@@ -594,11 +605,11 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   if (!svg) { .pdf_device(path, width, height); open <- TRUE }
   list(
     svg = svg,
-    new_page = function() {
+    new_page = function(w = width, h = height) {
       n <<- n + 1
       if (svg) {
         if (open) grDevices::dev.off()
-        svglite::svglite(file.path(dir, sprintf("p%04d.svg", n)), width = width, height = height, bg = "white")
+        svglite::svglite(file.path(dir, sprintf("p%04d.svg", n)), width = w, height = h, bg = "white")
         open <<- TRUE
       } else grid::grid.newpage()
     },
