@@ -10,7 +10,7 @@ test_that("pipeline runs on simulated data and recovers the truth", {
   w <- merge(prep$who, tr[, c("id", "true_outcome")])
   expect_true(all(w$who_class[w$true_outcome %in% c("REC", "NEW")] %in% c("LCF", "LPF", "WTH", "VIO", "LFU")))
   res <- finalize_tes(prep)
-  expect_true(all(c("t1", "t2", "t3", "t4", "t4b", "t5", "t6", "t7", "t8", "t10a") %in% names(res$tables)))
+  expect_true(all(c("t1", "t2", "t3", "t4", "t4b", "t5", "t6", "t8", "t10a") %in% names(res$tables)))
   # concentration analysis follows the settings (drug and analyte)
   prep$settings$conc_drug <- "DHAP"; prep$settings$conc_name <- "piperaquine"
   expect_null(conc_data(prep))

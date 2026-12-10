@@ -13,7 +13,11 @@ default_settings <- function() {
     amp_allele_col = "pseudocigar_masked",
     t1_rows = c("LFU", "WTH", "VIO", "SPP"),  # Table 1: exclusion rows shown
     t1_group = character(),     # Table 1: exclusion codes added up in one "Withdrawn" row (e.g. c("WTH", "VIO", "SPP"))
+    t2_tests = "columns",       # Table 2: p-values between sites and between arms of a site: "columns", "footnote" or "none"
+    site_info = NULL,           # Table 2: optional site rows (read_site_info(): transmission stratum, incidence, age eligibility)
     t3_days = c(2, 3),          # Table 3: days reported
+    t4_ind_reasons = FALSE,     # Table 4: break down indeterminate recurrences by reason
+    secondary_outcome = FALSE,  # efficacy against clinical failure (ETF + LCF; Table 7)
     group = "site",             # allele frequencies: "site", "arm" or "pooled"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
@@ -148,7 +152,7 @@ compute_efficacy <- function(prep, methods = build_methods(prep)) {
   s <- prep$settings
   prim <- efficacy_table(prep$who, methods, "any", s$early_day, s$ind, s$n_draws)
   pm <- if (s$primary_method %in% names(methods)) methods[s$primary_method] else if (length(methods)) methods[1] else list()
-  sec <- efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws)
+  sec <- if (isTRUE(s$secondary_outcome)) efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws) else NULL
   list(primary = prim, secondary = sec)
 }
 
