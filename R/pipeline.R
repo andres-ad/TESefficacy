@@ -19,6 +19,9 @@ default_settings <- function() {
     t4_ind_reasons = FALSE,     # Table 4: break down indeterminate recurrences by reason
     secondary_outcome = FALSE,  # efficacy against clinical failure (ETF + LCF; Table 7)
     group = "site",             # allele frequencies: "site", "arm" or "pooled"
+    allele_matching = "auto",   # match counting: "auto" (exact when sizes are binned), "exact" or "tolerance"
+    aster_binning = "pairwise", # alleles for ASTER and diversity: "pairwise" (bin never wider than the tolerance) or "chained"
+    aster_coi = "second",       # ASTER COI: "second" (second-highest allele count) or "highest"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
     prob_threshold = 0.5,       # threshold to display probabilistic calls as R/NI
@@ -61,6 +64,14 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
+  markers <- matching_markers(markers, geno, if (is.null(settings$allele_matching)) "auto" else settings$allele_matching)
+  ck <- attr(markers, "check")
+  if (!is.null(ck)) for (i in seq_len(nrow(ck))) {
+    tol <- markers$match_tol_bp[match(ck$marker[i], markers$marker)]
+    issues <- .add_issue(issues, "info", "genotypes", column = ck$marker[i],
+                         message = .msg(if (ck$sizes[i] == "binned") "geno_sizes_binned" else "geno_sizes_raw", clin_res$lang,
+                                        ck$marker[i], ck$n_distinct[i], tol))
+  }
   if (!is.null(conc_res) && !is.null(conc_res$data))
     issues <- rbind(issues, .conc_issues(conc_res$data, settings$conc_lloq, clin_res$lang))
   pairs <- recurrence_pairs(who, geno, settings$early_day)
@@ -170,11 +181,23 @@ run_tes <- function(prep, run_malrebay = FALSE, run_aster = FALSE, verbose = FAL
                                     verbose = verbose)
     }
     if (run_aster && aster_available()) {
-      prep$aster <- run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group,
-                              s$pdet, s$aster_prior, s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0)
+      prep$aster <- run_aster_prep(prep)
     }
   }
   finalize_tes(prep)
+}
+
+#' Run ASTER with the settings of a prepared object
+#'
+#' @param coi,binning override `settings$aster_coi` ("second" or "highest") and
+#'   `settings$aster_binning` ("pairwise" or "chained"), e.g. for a sensitivity analysis
+#' @export
+run_aster_prep <- function(prep, coi = NULL, binning = NULL) {
+  s <- prep$settings
+  if (is.null(coi)) coi <- if (is.null(s$aster_coi)) "second" else s$aster_coi
+  if (is.null(binning)) binning <- if (is.null(s$aster_binning)) "pairwise" else s$aster_binning
+  run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group, s$pdet, s$aster_prior,
+            s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0, binning = binning, coi = coi)
 }
 
 #' Compute efficacy and tables for a prepared object (after classifiers ran)

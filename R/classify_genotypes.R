@@ -37,11 +37,18 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
   do.call(rbind, out)
 }
 
-# Per-locus comparison of one pair. Alleles of the same marker (family)
-# within tolerance (fragment sizes) or identical (categorical markers) are the
-# same allele; msp1/msp2 families are pooled into
-# one locus, so a locus is scored when both samples have any allele at it.
+# Matching tolerance of each marker (bp): `match_tol_bp` (set by
+# matching_markers(), 0 for exact matching) or, if absent, `tolerance_bp`
+.match_tol <- function(markers) if ("match_tol_bp" %in% names(markers)) markers$match_tol_bp else markers$tolerance_bp
+
+# Per-locus comparison of one pair. Fragment sizes are compared directly (no
+# binning): two fragments of the same marker (family) are the same allele when
+# their sizes differ by no more than the matching tolerance (0 = identical
+# sizes, for sizes already binned to known alleles); categorical markers must
+# be identical. msp1/msp2 families are pooled into one locus, so a locus is
+# scored when both samples have any allele at it.
 .compare_pair <- function(a0, ar, markers, loci) {
+  tol <- .match_tol(markers)
   vapply(loci, function(l) {
     x0 <- a0[a0$locus == l, , drop = FALSE]; xr <- ar[ar$locus == l, , drop = FALSE]
     if (!nrow(x0) || !nrow(xr)) return("IND")
@@ -50,7 +57,7 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
       same <- if (markers$binning_method[k] == "exact") {
         x0$marker == xr$marker[j] & x0$allele == xr$allele[j]
       } else {
-        x0$marker == xr$marker[j] & abs(x0$size - xr$size[j]) <= markers$tolerance_bp[k]
+        x0$marker == xr$marker[j] & abs(x0$size - xr$size[j]) <= tol[k] + 1e-9
       }
       if (any(same, na.rm = TRUE)) return("R")
     }
@@ -108,3 +115,109 @@ match_counting <- function(pairs, geno, markers = geno$markers, strict_pct = 98,
 
 #' Convert calls (R/NI/IND) to recrudescence probability (1/0/NA)
 call_to_p <- function(x) ifelse(x == "R", 1, ifelse(x == "NI", 0, NA_real_))
+
+# ---- Allele matching: binned sizes (exact) or raw sizes (tolerance) -------------
+
+#' Are fragment sizes binned or raw?
+#'
+#' Fragment analysis software (GeneMapper, Peak Scanner) can assign each peak to
+#' a known allele bin (e.g. within +/- 1.5 bp), giving the bin size; raw sizes
+#' have decimals and vary continuously. A marker is considered binned when all
+#' its sizes are whole numbers and few distinct sizes are closer to each other
+#' than the default tolerance (adjacent sizes of binned data differ by about a
+#' repeat unit or more).
+#' @param max_close largest share of adjacent distinct sizes closer than the
+#'   tolerance for the marker to be considered binned
+#' @return data frame, one row per fragment-size marker
+#' @export
+allele_size_check <- function(geno, markers = geno$markers, max_close = 0.2) {
+  al <- geno$alleles
+  mk <- markers[markers$binning_method != "exact" & markers$marker %in% unique(al$marker), , drop = FALSE]
+  if (!nrow(mk)) return(NULL)
+  do.call(rbind, lapply(seq_len(nrow(mk)), function(i) {
+    x <- al$size[al$marker == mk$marker[i] & !is.na(al$size)]
+    u <- sort(unique(x)); g <- diff(u)
+    whole <- all(abs(x - round(x)) < 1e-6)
+    close <- if (length(g)) mean(g < mk$tolerance_bp[i]) else 0
+    data.frame(marker = mk$marker[i], locus = mk$locus[i], n_fragments = length(x), n_distinct = length(u),
+               whole_numbers = whole, share_close = close, default_tolerance_bp = mk$tolerance_bp[i],
+               sizes = if (whole && close <= max_close) "binned" else "raw", stringsAsFactors = FALSE)
+  }))
+}
+
+#' Matching tolerance used for match counting and allele binning
+#'
+#' Adds `match_tol_bp` to the marker table: 0 (identical sizes) with
+#' `matching = "exact"`, the marker tolerance (`tolerance_bp`) with
+#' `"tolerance"`, and with `"auto"` 0 for markers whose sizes are binned
+#' ([allele_size_check()]) and the tolerance otherwise. `tolerance_bp` itself
+#' is kept: its defaults are the repeat lengths used by MalReBay (2 bp for
+#' msp1, msp2 and glurp, 3 bp for poly-alpha and trinucleotide
+#' microsatellites), which MalReBay uses to bin raw sizes itself; they are not
+#' a property of the laboratory sizing. A 3 bp tolerance can merge adjacent
+#' alleles of a trinucleotide repeat such as poly-alpha.
+#' @return marker table with `match_tol_bp`; attribute `check` (size check)
+#' @export
+matching_markers <- function(markers, geno, matching = c("auto", "exact", "tolerance")) {
+  matching <- match.arg(matching)
+  ck <- if (!is.null(geno)) allele_size_check(geno, markers) else NULL
+  tol <- markers$tolerance_bp
+  frag <- markers$binning_method != "exact"
+  if (matching == "exact") tol[frag] <- 0
+  if (matching == "auto" && !is.null(ck)) tol[frag & markers$marker %in% ck$marker[ck$sizes == "binned"]] <- 0
+  markers$match_tol_bp <- ifelse(frag, tol, NA_real_)
+  attr(markers, "check") <- ck
+  attr(markers, "matching") <- matching
+  markers
+}
+
+#' Match counting with exact vs tolerance matching
+#'
+#' Repeats WHO match counting with identical sizes (tolerance 0) and with the
+#' marker tolerances (`tolerance_bp`), lists the pairs and loci whose call
+#' changes (with the day 0 and recurrence sizes) and the effect on 2/3 and 3/3
+#' efficacy (per protocol and Kaplan-Meier).
+#' @return list(loci = per-locus changes, pairs = per-pair calls, efficacy = estimates under both)
+#' @export
+matching_sensitivity <- function(prep) {
+  if (is.null(prep$geno)) return(NULL)
+  s <- prep$settings
+  mk0 <- prep$markers; mk0$match_tol_bp <- ifelse(mk0$binning_method != "exact", 0, NA)
+  mk1 <- prep$markers; mk1$match_tol_bp <- ifelse(mk1$binning_method != "exact", mk1$tolerance_bp, NA)
+  args <- list(prep$pairs, prep$geno, strict_pct = s$match_strict_pct, loose_pct = s$match_loose_pct, min_typed_pct = s$match_min_typed_pct)
+  m0 <- do.call(match_counting, c(args[1:2], list(markers = mk0), args[-(1:2)]))
+  m1 <- do.call(match_counting, c(args[1:2], list(markers = mk1), args[-(1:2)]))
+  if (is.null(m0) || is.null(m1)) return(NULL)
+  loci <- attr(m0, "loci")
+  m1 <- m1[match(m0$id, m1$id), ]
+  al <- prep$geno$alleles
+  sz <- function(id, day, l) { x <- al[al$id == id & al$day == day & al$locus == l, ]
+    if (!nrow(x)) return("")
+    paste(paste0(ifelse(x$marker == x$locus, "", paste0(x$marker, " ")), x$allele), collapse = ", ") }
+  rec_day <- prep$pairs$rec_day[match(m0$id, prep$pairs$id)]
+  lc <- do.call(rbind, lapply(loci, function(l) {
+    ch <- which(m0[[l]] != m1[[l]])
+    if (!length(ch)) return(NULL)
+    data.frame(id = m0$id[ch], arm = prep$pairs$arm[match(m0$id[ch], prep$pairs$id)], locus = l,
+               exact = m0[[l]][ch], tolerance = m1[[l]][ch],
+               day0_alleles = mapply(sz, m0$id[ch], 0, l), recurrence_day = rec_day[ch],
+               recurrence_alleles = mapply(sz, m0$id[ch], rec_day[ch], l), stringsAsFactors = FALSE)
+  }))
+  pr <- data.frame(id = m0$id, arm = prep$pairs$arm[match(m0$id, prep$pairs$id)],
+                   who_2of3_exact = m0$call_loose, who_2of3_tolerance = m1$call_loose,
+                   who_3of3_exact = m0$call_strict, who_3of3_tolerance = m1$call_strict, stringsAsFactors = FALSE)
+  pr$changed <- pr$who_2of3_exact != pr$who_2of3_tolerance | pr$who_3of3_exact != pr$who_3of3_tolerance
+  # efficacy under both
+  ids <- prep$pairs$id
+  full <- function(call) { v <- stats::setNames(rep(NA_real_, length(ids)), ids); v[m0$id] <- call_to_p(call); v }
+  lab <- method_labels(prep)
+  ms <- list(tes_method("who_2of3_exact", paste(lab[["who_2of3"]], "(exact)"), full(m0$call_loose)),
+             tes_method("who_2of3_tolerance", paste(lab[["who_2of3"]], "(tolerance)"), full(m1$call_loose)),
+             tes_method("who_3of3_exact", paste(lab[["who_3of3"]], "(exact)"), full(m0$call_strict)),
+             tes_method("who_3of3_tolerance", paste(lab[["who_3of3"]], "(tolerance)"), full(m1$call_strict)))
+  e <- efficacy_table(prep$who, ms, "any", s$early_day, s$ind, s$n_draws)
+  e <- e[e$method != "uncorrected", c("arm", "analysis", "method", "n", "failures", "est", "lower", "upper")]
+  list(loci = lc, pairs = pr, efficacy = e,
+       tolerances = data.frame(marker = prep$markers$marker, tolerance_bp = prep$markers$tolerance_bp,
+                               used = .match_tol(prep$markers), stringsAsFactors = FALSE))
+}

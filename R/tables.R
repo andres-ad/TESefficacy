@@ -443,6 +443,7 @@ build_tables <- function(prep) {
                t4b = .t4b(prep, arms), t5 = .t5(prep, arms), t6 = .t6(prep, arms), t7 = .t7(prep, arms),
                t8 = .t8(prep), t9 = .t9(prep))
   if (!is.null(prep$conc) && nrow(prep$conc)) tabs <- c(tabs, concentration_tables(prep))
+  if (!is.null(prep$geno)) tabs$t12 <- tryCatch(.diversity_table(prep), error = function(e) NULL)
   tabs <- tabs[!vapply(tabs, is.null, logical(1))]
   lapply(tabs, .tr_table, lang = prep$settings$output_lang)
 }

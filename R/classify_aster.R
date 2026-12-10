@@ -7,24 +7,68 @@ aster_available <- function() {
   requireNamespace("asterTES", quietly = TRUE) && requireNamespace("dcifer", quietly = TRUE)
 }
 
-# Categorical alleles from fragment sizes: sizes of the same marker closer
-# than the tolerance (chained) form one bin; categorical markers are kept. msp1/msp2 families are pooled
-# in one locus with family-prefixed allele names.
-.bin_alleles <- function(alleles, markers) {
+#' Allele bins from fragment sizes (ASTER and marker diversity)
+#'
+#' Fragment sizes of each marker are grouped into alleles; categorical markers
+#' are kept as they are, and msp1/msp2 families are pooled in one locus with
+#' family-prefixed allele names. Tolerance: `match_tol_bp` (the tolerance used
+#' by match counting, 0 for binned sizes) or `tolerance_bp`.
+#' * `"pairwise"` (default): sorted sizes are grouped from the smallest; a bin
+#'   takes every size within the tolerance of its smallest size, so no two
+#'   sizes in a bin differ by more than the tolerance (as in match counting,
+#'   where two fragments match when they differ by no more than the tolerance).
+#' * `"chained"`: a new bin starts at every gap larger than the tolerance, so a
+#'   bin can be wider than the tolerance (e.g. 200, 202, 204 with 2 bp).
+#' The allele name is the rounded mean size of the bin. Where alleles are
+#' defined by each method: match counting compares sizes directly (no bins);
+#' MalReBay bins raw sizes itself (with the repeat lengths); TESefficacy bins
+#' with this function for ASTER and for the diversity analysis.
+#' @return the allele table with `allele` replaced by the bin name and the
+#'   attribute `bins` (marker, allele, n sizes, min, max, width)
+#' @export
+bin_alleles <- function(alleles, markers, method = c("pairwise", "chained")) {
+  method <- match.arg(method)
   out <- alleles
   out$allele <- NA_character_
+  tol_all <- .match_tol(markers)
+  bins <- list()
   for (m in unique(alleles$marker)) {
     i <- which(alleles$marker == m)
-    if (markers$binning_method[match(m, markers$marker)] == "exact") {
+    k <- match(m, markers$marker)
+    if (markers$binning_method[k] == "exact") {
       out$allele[i] <- paste0(m, "_", alleles$allele[i]); next
     }
-    tol <- markers$tolerance_bp[match(m, markers$marker)]
+    tol <- tol_all[k]; if (is.na(tol)) tol <- 0
     u <- sort(unique(alleles$size[i]))
-    bin <- cumsum(c(1, diff(u) > tol))
+    if (method == "chained") {
+      bin <- cumsum(c(1, diff(u) > tol + 1e-9))
+    } else {
+      bin <- integer(length(u)); b <- 0L; start <- -Inf
+      for (j in seq_along(u)) { if (u[j] - start > tol + 1e-9) { b <- b + 1L; start <- u[j] }; bin[j] <- b }
+    }
     centre <- tapply(u, bin, function(z) round(mean(z)))
-    out$allele[i] <- paste0(m, "_", centre[as.character(bin[match(alleles$size[i], u)])])
+    # distinct bins with the same rounded centre keep distinct names
+    nm <- make.unique(as.character(centre), sep = "_")
+    names(nm) <- names(centre)
+    out$allele[i] <- paste0(m, "_", nm[as.character(bin[match(alleles$size[i], u)])])
+    bins[[m]] <- data.frame(marker = m, allele = paste0(m, "_", nm), n_sizes = as.vector(table(bin)),
+                            min = as.vector(tapply(u, bin, min)), max = as.vector(tapply(u, bin, max)), stringsAsFactors = FALSE)
   }
+  bt <- do.call(rbind, bins)
+  if (!is.null(bt)) { bt$width <- bt$max - bt$min; rownames(bt) <- NULL }
+  attr(out, "bins") <- bt
   out
+}
+
+# Backwards-compatible internal name
+.bin_alleles <- function(alleles, markers, method = "pairwise") bin_alleles(alleles, markers, method)
+
+#' Widest allele bin of each marker
+#' @export
+widest_bins <- function(alleles, markers, method = c("pairwise", "chained")) {
+  bt <- attr(bin_alleles(alleles, markers, match.arg(method)), "bins")
+  if (is.null(bt)) return(NULL)
+  do.call(rbind, lapply(split(bt, bt$marker), function(x) x[which.max(x$width), c("marker", "allele", "n_sizes", "min", "max", "width")]))
 }
 
 #' Default detection-probability settings (from the asterTES README)
@@ -40,7 +84,10 @@ default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0
 
 #' Run ASTER on the recurrence pairs
 #'
-#' COI (second-highest allele count, `dcifer::getCOI`), allele frequencies and
+#' Alleles are defined with [bin_alleles()] (`binning`). COI is the
+#' second-highest allele count across loci (`coi = "second"`,
+#' `dcifer::getCOI(lrank = 2)`) or the highest (`"highest"`, `lrank = 1`).
+#' COI, allele frequencies and
 #' background relatedness are estimated from day 0 samples within each group
 #' (site, arm or pooled). When a group has fewer than `min_d0` day 0 samples
 #' (`add_new = "auto"`) or always (`"always"`), recurrence samples that are
@@ -53,8 +100,10 @@ default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0
 #' @export
 run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c("site", "arm", "pooled"),
                       pdet = default_pdet(), pprior = 0.5, posterior = c("empirical", "user"),
-                      match = NULL, add_new = c("auto", "always", "never"), min_d0 = 30) {
+                      match = NULL, add_new = c("auto", "always", "never"), min_d0 = 30,
+                      binning = c("pairwise", "chained"), coi = c("second", "highest")) {
   group <- match.arg(group); posterior <- match.arg(posterior); add_new <- match.arg(add_new)
+  binning <- match.arg(binning); coi_rule <- match.arg(coi)
   # clear new infections (independent of ASTER): every scored locus without a
   # shared allele, with at least two loci scored (one if the panel has one locus)
   clear_new <- character()
@@ -66,7 +115,8 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
   pp <- pairs[pairs$status == "paired", , drop = FALSE]
   if (!nrow(pp)) stop("No paired recurrences to classify.")
   smp <- geno$samples
-  al <- .bin_alleles(geno$alleles, markers)
+  al <- bin_alleles(geno$alleles, markers, binning)
+  wb <- attr(al, "bins")
   grp_of <- setNames(switch(group, site = who$site, arm = who$arm, pooled = rep("All", nrow(who))), who$id)
   vl <- visits_long(clin)
 
@@ -84,7 +134,8 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     dsmp <- dcifer::formatDat(dfgen, svar = "smp_id", lvar = "locus", avar = "allele")
     sg <- sg[match(names(dsmp), sg$smp_id), ]
     nloc <- length(unique(dfgen$locus))
-    coi <- dcifer::getCOI(dsmp, lrank = min(2, nloc))   # second-highest allele count (highest if one locus)
+    # COI: second-highest allele count across loci (highest if one locus), or the highest
+    coi <- dcifer::getCOI(dsmp, lrank = if (coi_rule == "highest") 1 else min(2, nloc))
     coi[is.na(coi) | coi < 1] <- 1
     is_d0 <- sg$day == 0
     # recurrence samples of clear new infections are independent infections:
@@ -108,7 +159,7 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     dens[is.na(dens)] <- micro[is.na(dens)]
     sg$pdet <- .pdet_from_density(dens, pdet)
     params[[g]] <- list(n_day0 = sum(is_d0), n_new_infections_added = sum(is_new), n_loci = nloc, rbg = rbg, rbg_estimated = rbg_estimated,
-                        mean_coi_day0 = mean(coi[is0]))
+                        mean_coi_day0 = mean(coi[is0]), coi_rule = coi_rule)
 
     # failure-rate prior per arm
     for (a in unique(who$arm[who$id %in% pp_g$id])) {
@@ -134,5 +185,6 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
   prob <- do.call(rbind, results)
   prob$p_rec <- if (posterior == "empirical") prob$ppost_empB else prob$ppost_user
   rownames(prob) <- NULL
-  list(prob = prob, params = params)
+  list(prob = prob, params = params,
+       binning = list(method = binning, widest = if (!is.null(wb) && nrow(wb)) do.call(rbind, lapply(split(wb, wb$marker), function(x) x[which.max(x$width), ])) else NULL))
 }

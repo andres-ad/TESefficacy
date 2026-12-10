@@ -103,6 +103,7 @@ app_ui <- function() {
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .num_in("tol_msp", "msp1/msp2/glurp (bp)", 2, min = 0, step = 1),
             .num_in("tol_micro", .t("tol_micro"), 3, min = 0, step = 1)),
+          .radio("allele_matching", .t("allele_matching"), c("match_auto", "match_exact", "match_tol"), c("auto", "exact", "tolerance")),
           shiny::div(DT::DTOutput("markers_tab")),
           shiny::h6(.t("many_loci")),
           bslib::layout_columns(fill = FALSE, col_widths = c(4, 4, 4),
@@ -123,7 +124,10 @@ app_ui <- function() {
             .radio("aster_post", .t("posterior"), c("empirical", "fixed_prior"), c("empirical", "user"))),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .radio("aster_add_new", .t("add_new"), c("add_auto", "always", "never"), c("auto", "always", "never")),
-            .num_in("aster_min_d0", .t("min_d0"), s$aster_min_d0, min = 0, step = 5))
+            .num_in("aster_min_d0", .t("min_d0"), s$aster_min_d0, min = 0, step = 5)),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
+            .radio("aster_binning", .t("aster_binning"), c("bin_pairwise", "bin_chained"), c("pairwise", "chained")),
+            .radio("aster_coi", .t("aster_coi"), c("coi_second", "coi_highest"), c("second", "highest")))
         ),
         bslib::card(
           bslib::card_header(.t("tpl_conc")),
@@ -365,6 +369,9 @@ app_server <- function(input, output, session) {
     if (length(br) == length(pm) + 1 && !anyNA(br) && !anyNA(pm)) s$pdet <- list(breaks = br, pmiss = pm)
     s$aster_prior <- input$aster_prior; s$aster_posterior <- input$aster_post
     if (!is.null(input$aster_add_new)) s$aster_add_new <- input$aster_add_new
+    if (!is.null(input$allele_matching)) s$allele_matching <- input$allele_matching
+    if (!is.null(input$aster_binning)) s$aster_binning <- input$aster_binning
+    if (!is.null(input$aster_coi)) s$aster_coi <- input$aster_coi
     if (!is.null(input$aster_min_d0) && !is.na(input$aster_min_d0)) s$aster_min_d0 <- input$aster_min_d0
     s$conc_drug <- input$conc_drug; s$conc_name <- input$conc_name; s$conc_unit <- input$conc_unit
     s$conc_threshold <- if (is.na(input$conc_thr)) NA else input$conc_thr
@@ -387,7 +394,7 @@ app_server <- function(input, output, session) {
     paste(deparse(list(p$pairs, markers(), settings()[c("group", "mcmc", "early_day")])), collapse = "") })
   ast_key <- shiny::reactive({ p <- prep(); shiny::req(p)
     paste(deparse(list(p$pairs, markers(), attr(p$match, "thresholds"), settings()[c("group", "pdet", "aster_prior", "aster_posterior", "early_day",
-                                                         "aster_add_new", "aster_min_d0")])), collapse = "") })
+                                                         "aster_add_new", "aster_min_d0", "allele_matching", "aster_binning", "aster_coi")])), collapse = "") })
   output$aster_params <- DT::renderDT({
     shiny::req(rv$ast$params)
     pr <- rv$ast$params
@@ -498,9 +505,7 @@ app_server <- function(input, output, session) {
     p <- prep(); shiny::req(p)
     if (!aster_available()) { shiny::showNotification(U("not_available", "asterTES/dcifer"), type = "error"); return() }
     shiny::withProgress(message = U("running_ast"), value = 0.3, {
-      out <- tryCatch(run_aster(p$pairs, p$geno, p$who, p$clin, p$markers, p$settings$group, p$settings$pdet,
-                                p$settings$aster_prior, p$settings$aster_posterior, p$match,
-                                p$settings$aster_add_new, p$settings$aster_min_d0),
+      out <- tryCatch(run_aster_prep(p),
                       error = function(e) { shiny::showNotification(paste(U("failed", "ASTER"), conditionMessage(e)), type = "error", duration = NULL); NULL })
     })
     if (!is.null(out)) { rv$ast <- out; rv$ast_key <- ast_key(); shiny::showNotification(U("finished", "ASTER"), type = "message") }
