@@ -29,7 +29,9 @@ default_settings <- function() {
     conc_name = "lumefantrine", # analyte name used in tables and figures
     conc_unit = "\u00b5g/mL",
     conc_threshold = 0.2,       # threshold in conc_unit (NA = no threshold analysis)
-    conc_lloq = NA,             # if set, BLQ values are imputed as LLOQ/2
+    conc_lloq = NA,             # assay LLOQ in conc_unit (e.g. 0.0391 \u00b5g/mL)
+    conc_blq = "auto",          # values below the LLOQ: "auto" (LLOQ/2 when the LLOQ is set), "none", "impute", "exclude"
+    conc_adjust = c(unc = "full", cor = "single", new = "single"),  # Firth models: "full", "single" (one covariate at a time) or "none"
     conc_mvr_pop = "acpr",      # multivariable model: "acpr" (ACPR only) or "all" (adjusted for outcome)
     conc_covariates = c("dose", "waz", "age")  # also available: "sex"
   )
@@ -55,6 +57,8 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
+  if (!is.null(conc_res) && !is.null(conc_res$data))
+    issues <- rbind(issues, .conc_issues(conc_res$data, settings$conc_lloq, clin_res$lang))
   pairs <- recurrence_pairs(who, geno, settings$early_day)
   mc <- if (!is.null(geno)) match_counting(pairs, geno, markers, settings$match_strict_pct, settings$match_loose_pct,
                                            settings$match_min_typed_pct) else NULL

@@ -105,7 +105,19 @@
                           fr = "Colonnes non reconnues comme marqueurs (ignor\u00e9es) : %s"),
   conc_unknown_id = c(en = "Patient %s in the concentration file is not in the clinical file",
                       pt = "O paciente %s do ficheiro de concentra\u00e7\u00f5es n\u00e3o existe no ficheiro cl\u00ednico",
-                      fr = "Le patient %s du fichier de concentrations ne figure pas dans le fichier clinique")
+                      fr = "Le patient %s du fichier de concentrations ne figure pas dans le fichier clinique"),
+  conc_zero = c(en = "%s concentration(s) of zero or below: treated as below the limit of quantification (BLQ)",
+                pt = "%s concentra\u00e7\u00e3o(\u00f5es) iguais a zero ou inferiores: tratadas como abaixo do limite de quantifica\u00e7\u00e3o (BLQ)",
+                fr = "%s concentration(s) nulle(s) ou n\u00e9gative(s) : trait\u00e9es comme inf\u00e9rieures \u00e0 la limite de quantification (BLQ)"),
+  conc_min_ties = c(en = "Lowest concentration (%s) shared by %s participants: check whether these are imputed or BLQ values",
+                    pt = "A concentra\u00e7\u00e3o mais baixa (%s) \u00e9 partilhada por %s participantes: verifique se s\u00e3o valores imputados ou BLQ",
+                    fr = "La concentration la plus basse (%s) est partag\u00e9e par %s participants : v\u00e9rifier s'il s'agit de valeurs imput\u00e9es ou BLQ"),
+  conc_below_lloq = c(en = "%s concentration(s) below the LLOQ (%s); %s flagged BLQ in the file",
+                      pt = "%s concentra\u00e7\u00e3o(\u00f5es) abaixo do LLOQ (%s); %s marcadas como BLQ no ficheiro",
+                      fr = "%s concentration(s) inf\u00e9rieure(s) \u00e0 la LLOQ (%s) ; %s signal\u00e9e(s) BLQ dans le fichier"),
+  conc_half_lloq = c(en = "%s concentration(s) close to LLOQ/2 (%s): probably already imputed by the laboratory (they are not imputed again)",
+                     pt = "%s concentra\u00e7\u00e3o(\u00f5es) pr\u00f3ximas de LLOQ/2 (%s): provavelmente j\u00e1 imputadas pelo laborat\u00f3rio (n\u00e3o s\u00e3o imputadas de novo)",
+                     fr = "%s concentration(s) proche(s) de LLOQ/2 (%s) : probablement d\u00e9j\u00e0 imput\u00e9es par le laboratoire (elles ne sont pas imput\u00e9es \u00e0 nouveau)")
 )
 
 .tpl_langs <- c("en", "pt", "fr")
@@ -630,6 +642,24 @@ concentration_from_df <- function(raw, clinical_ids = NULL, lang = NULL, file = 
                                                                  .msg("conc_unknown_id", mlang, u))
   }
   list(data = df, issues = issues, lang = mlang)
+}
+
+# Data checks of low concentrations (zeros, ties at the minimum, BLQ, values near LLOQ/2)
+.conc_issues <- function(conc, lloq = NA, lang = "en", file = "concentration") {
+  issues <- .new_issues()
+  if (is.null(conc) || !nrow(conc)) return(issues)
+  v <- conc$d7_conc
+  nz <- sum(v <= 0, na.rm = TRUE)
+  if (nz) issues <- .add_issue(issues, "info", file, message = .msg("conc_zero", lang, nz))
+  mn <- min(v, na.rm = TRUE); nt <- sum(abs(v - mn) < 1e-12, na.rm = TRUE)
+  if (nt > 1) issues <- .add_issue(issues, "info", file, message = .msg("conc_min_ties", lang, format(mn), nt))
+  if (!is.null(lloq) && !is.na(lloq)) {
+    nb <- sum(v < lloq - 1e-12, na.rm = TRUE)
+    if (nb || any(conc$blq)) issues <- .add_issue(issues, "info", file, message = .msg("conc_below_lloq", lang, nb, lloq, sum(conc$blq)))
+    nh <- sum(abs(v - lloq / 2) <= 0.001, na.rm = TRUE)
+    if (nh) issues <- .add_issue(issues, "info", file, message = .msg("conc_half_lloq", lang, nh, signif(lloq / 2, 3)))
+  }
+  issues
 }
 
 #' Read a drug table (template "drugs"); returns list(drugs, bands)
