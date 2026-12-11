@@ -1,64 +1,140 @@
-# TES analysis without the app. Run line by line.
-# Produces the same tables, figures and report as the Shiny app.
+# Angola TES 2023-2024: tables, figures and numbers of the manuscript.
+# Run line by line. The templates come from scripts/convert_angola2023_to_templates.R.
+# The app gives the same results with the settings below (Settings tab), and the same
+# sensitivity analyses (Sensitivity tab, "Sensitivity analyses (Excel)").
 
 library(TESefficacy)
 
 # ---- Paths (edit) -----------------------------------------------------------
-dir_data <- "~/Documents/my_tes/templates"
-dir_out  <- "~/Documents/my_tes/output"
+dir_data <- "~/Documents/tes_angola/data/templates"
+dir_out  <- "~/Documents/tes_angola/output"
 dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
 
 # ---- Read data ----------------------------------------------------------------
-# Files in the template format (English or Portuguese headers; see write_template()).
-# For data in another format, convert them first (e.g. scripts/convert_angola2023_to_templates.R).
 clin <- read_clinical(file.path(dir_data, "clinical.xlsx"))
 geno <- read_genotypes(file.path(dir_data, "genotypes.xlsx"), clinical_ids = clin$data$id)
 conc <- read_concentration(file.path(dir_data, "concentration.xlsx"), clinical_ids = clin$data$id)
+sites <- read_site_info(file.path(dir_data, "clinical.xlsx"))   # Table 2 rows: transmission stratum, age eligibility
+sites
 
 # Data checks: errors must be fixed, warnings should be reviewed
 issues <- rbind(clin$issues, geno$issues, conc$issues)
 table(issues$level)
 View(issues)
 
-# ---- Settings -----------------------------------------------------------------
+# ---- Settings (as reported in Table SM2) ------------------------------------------
 settings <- default_settings()
-settings$early_day      <- 7           # failures before day 7: failure without genotyping
-settings$ind            <- "exclude"   # indeterminate recurrences in KM: "exclude" or "censor"
-settings$group          <- "site"      # allele frequencies per site or "pooled"
-settings$primary_method <- "who_2of3"  # classification for Table 4, 4b and secondary outcome
-settings$conc_drug      <- "AL"         # arms with day 7 concentrations
-settings$conc_name      <- "lumefantrine"
-settings$conc_threshold <- 0.2          # in settings$conc_unit (NA = no threshold analysis)
-settings$conc_lloq      <- NA           # assay LLOQ: BLQ values imputed as LLOQ/2
-settings$mcmc           <- list(n_chains = 3, iter = 2000, burn_in_frac = 0.25, random_seed = 42, adapt_delta = 0.85)
+settings$output_lang     <- "en"
+settings$early_day       <- 7
+settings$ind             <- "exclude"     # indeterminate recurrences excluded from KM
+settings$group           <- "site"        # allele frequencies per province
+settings$primary_method  <- "who_2of3"
+settings$n_draws         <- 1000
+settings$mcmc            <- list(n_chains = 3, iter = 1500, burn_in_frac = 0.25, random_seed = 42, adapt_delta = 0.85)
+settings$pdet            <- list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0.5, 0.2, 0.1, 0.05))
+settings$aster_prior     <- 0.5
+settings$aster_posterior <- "empirical"
+settings$allele_matching <- "exact"       # sizes binned by the lab (GeneMapper/Peak Scanner, +/- 1.5 bp): identical sizes = same allele
+settings$snap_alleles    <- FALSE         # TRUE after checking the off-grid sizes: moves those within 1.5 bp to the known allele
+settings$aster_binning   <- "pairwise"
+settings$aster_coi       <- "second"      # second-highest allele count (sensitivity: "highest", below)
+settings$conc_drug       <- "AL"
+settings$conc_name       <- "lumefantrine"
+settings$conc_threshold  <- 0.2           # µg/mL
+settings$conc_lloq       <- 0.0391        # assay LLOQ (µg/mL): used for the checks and the sensitivity analysis
+settings$conc_blq        <- "none"        # main analysis: values as reported (zeros excluded from log models)
+settings$conc_covariates <- c("dose", "waz", "age")
+settings$conc_adjust     <- c(unc = "full", cor = "single", new = "single")
+settings$t2_tests        <- "columns"
+settings$site_info       <- sites
+settings$t4_ind_reasons  <- FALSE
+settings$secondary_outcome <- FALSE
 
-markers <- geno$markers                # panel from the genotype file; edit markers$tolerance_bp if needed
-
-# ---- WHO classification and match counting -------------------------------------
-prep <- prepare_tes(clin, geno, conc, markers = markers, settings = settings)
+# ---- WHO classification, genotype checks and match counting ---------------------
+prep <- prepare_tes(clin, geno, conc, settings = settings)
 table(prep$who$arm, prep$who$who_class)
-table(prep$pairs$status)
-prep$match
+table(prep$pairs$arm, prep$pairs$status)
 
-# ---- Bayesian (MalReBay) and ASTER -----------------------------------------------
+# Binned or raw sizes, and sizes off the 3 bp allele grid (check these in the raw export)
+allele_size_check(prep$geno, prep$markers)
+allele_grid_check(prep$geno, prep$markers)
+
+# ---- MalReBay and ASTER ----------------------------------------------------------
 malrebay_available()
 aster_available()
 prep$malrebay <- run_malrebay(prep$pairs, prep$geno, prep$who, prep$markers, settings$group, settings$mcmc)
 prep$malrebay$convergence
-prep$aster <- run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, settings$group,
-                        settings$pdet, settings$aster_prior, settings$aster_posterior)
+prep$aster <- run_aster_prep(prep)
+prep$aster$params
+prep$aster$binning$widest                   # widest allele bin per marker
 
-# ---- Efficacy, tables, figures ----------------------------------------------------
+# ---- Efficacy, tables and figures ---------------------------------------------------
 res <- finalize_tes(prep)
+names(res$tables)
 View(res$recurrences)
 res$efficacy$primary[res$efficacy$primary$analysis == "KM", c("arm", "method", "n", "failures", "est", "lower", "upper")]
-tes_flextable(res$tables$t6, arm_order(res$who, res$drugs))
-plot_forest(res, "KM")
-plot_km(res, "who_2of3")
 
-# ---- Outputs ----------------------------------------------------------------------
+# Table 2 tests (between provinces, between arms within province)
+baseline_tests(res)
+
+# Table 3: day 2 and day 3 negativity, n/N, % (95% CI)
+res$tables$t3$data
+d2 <- res$tables$t3$data[res$tables$t3$data$row == "Day 2", -1]
+unlist(d2)                                   # day 2 by arm
+range(as.numeric(sub(".*, ([0-9.]+)%.*", "\\1", unlist(d2))))   # range for the Results text
+
+# Indeterminate recurrences by reason (Table 4 total; detail in Table S2)
+table(indeterminate_reasons(res)$arm, indeterminate_reasons(res)$reason)
+
+# ---- Day 7 lumefantrine -------------------------------------------------------------
+fm <- conc_failure_models(res)               # Table S6: each OR, and the range for one covariate at a time
+fm
+attr(fm, "flow")                             # participants excluded: zeros vs missing covariates
+res$tables$t10e$data                         # Table S7
+ct <- conc_outcome_tests(res)                # Figure 2: by province (Wilcoxon, BH) and pooled (site-adjusted)
+ct$groups
+ct$tests
+day3_dose_models(res)                        # day 3 positivity vs dose (AL arms)
+
+# ---- Sensitivity analyses (same as the app's Sensitivity tab) ------------------------
+sens <- sensitivity_analyses(res, ids = c("ZL23-221", "ZL23-293"), aster = TRUE)
+sens$allele_bins                             # distinct sizes vs bins and widest bin per family
+sens$matching$tolerances                     # exact / old tolerances / one 3 bp bin for msp1/msp2
+sens$matching$detail                         # ZL23-221 and ZL23-293 by locus
+sens$matching$pairs[sens$matching$pairs$changed, ]
+sens$matching$loci
+matching_efficacy_wide(sens$matching$efficacy)
+sens$blq_checks$summary                      # zeros, ties, values below the LLOQ and near LLOQ/2
+sens$blq$n
+sens$blq$firth[, c("handling", "outcome", "model", "n", "events", "or", "lower", "upper", "p")]
+sens$blq$tests[, c("handling", "stratum", "group1", "group2", "n1", "n2", "p", "p_adj")]
+sens$blq$gmr
+sens$aster$old_vs_main$efficacy              # ASTER: old (tolerance, chained) vs corrected allele definitions
+sens$aster$old_vs_main$recurrences
+sens$aster$coi_highest$efficacy              # ASTER: COI highest vs second-highest allele count
+sens$aster$coi_highest$recurrences
+export_sensitivity(sens, file.path(dir_out, "TES_sensitivity.xlsx"))
+
+# ---- Marker diversity (Table S8, Figure S4) -------------------------------------------
+res$tables$t12$data
+plot_allele_pies(res)
+
+# ---- Figures ----------------------------------------------------------------------------
+plot_concentration(res, "outcome_geno")      # Figure 2
+plot_conc_failure(res)
+plot_km(res, "uncorrected")
+plot_forest(res, "KM")
+plot_method_heatmap(res)
+
+# ---- Outputs ------------------------------------------------------------------------------
 export_xlsx(res, file.path(dir_out, "TES_tables.xlsx"))
-render_report(res, file.path(dir_out, "TES_report.html"), "html")
 render_report(res, file.path(dir_out, "TES_report.docx"), "docx")
 export_figures(res, file.path(dir_out, "TES_figures.zip"))
+supplementary_file(res, file.path(dir_out, "Supplementary_File.docx"),
+                   title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
+supplementary_file(res, file.path(dir_out, "Supplementary_File.pdf"),
+                   title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
+ggplot2::ggsave(file.path(dir_out, "Figure2_lumefantrine_by_genotyped_outcome.png"),
+                plot_concentration(res, "outcome_geno"), width = 9, height = 4.5, dpi = 300)
+
 saveRDS(res, file.path(dir_out, "TES_results.rds"))

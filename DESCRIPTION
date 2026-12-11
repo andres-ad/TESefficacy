@@ -1,12 +1,14 @@
 Package: TESefficacy
 Type: Package
-Title: Therapeutic Efficacy Study Analysis with Multiple Recurrence Classification Methods
+Title: Analysis of the 2023-2024 Angola Therapeutic Efficacy Study of Four Artemisinin-Based Combination Therapies
 Version: 0.1.0
 Authors@R: c(
     person("Andrés", "Aranda-Díaz", role = c("aut", "cre"),
            email = "andres.aranda@isglobal.org"))
-Description: Shiny application and R functions to analyse antimalarial
-    therapeutic efficacy studies (TES). Classifies patients with WHO criteria,
+Description: Analysis code for the manuscript "Therapeutic efficacy of four
+    artemisinin-based combination therapies in Angola, 2023-2024". Shiny
+    application and R functions to analyse antimalarial therapeutic efficacy
+    studies (TES), used here for the Angola study. Classifies patients with WHO criteria,
     classifies recurrences with the WHO 2/3 and 3/3 match-counting rules, the
     Bayesian algorithm (MalReBay) and ASTER (asterTES), and estimates
     uncorrected and PCR-corrected efficacy by per-protocol and Kaplan-Meier

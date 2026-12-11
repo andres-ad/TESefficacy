@@ -4,8 +4,9 @@
 
 .f <- function(x, d = 1) ifelse(is.na(x), "\u2013", formatC(round(x, d), format = "f", digits = d, big.mark = ","))
 .fi <- function(x) ifelse(is.na(x), "\u2013", formatC(round(x), format = "d", big.mark = ","))
-.pct_ci <- function(est, lo, hi, d = 1) {
-  ifelse(is.na(est), "\u2013", paste0(.f(100 * est, d), "% (", .f(100 * lo, d), "\u2013", .f(100 * hi, d), ")"))
+.pct_ci <- function(est, lo, hi, d = 1, pct = TRUE) {
+  # non-breaking space: the estimate and its interval are not split across lines
+  ifelse(is.na(est), "\u2013", paste0(.f(100 * est, d), if (pct) "%", "\u00a0(", .f(100 * lo, d), "\u2013", .f(100 * hi, d), ")"))
 }
 .np <- function(x, n) ifelse(n > 0, paste0(.fi(x), " (", .f(100 * x / n, 0), "%)"), "\u2013")
 
@@ -29,6 +30,12 @@ arm_order <- function(who, drugs = default_drugs()) {
     out[[a]][is.na(out[[a]])] <- "\u2013"
   }
   out
+}
+
+# Header labels of the columns of a wide table: arm labels, other columns (e.g. p-values) by name
+.col_labels <- function(cols, arms) {
+  lab <- arms$label[match(cols, arms$arm)]
+  ifelse(is.na(lab), sub("^p, arms: ", "p, arms\n", cols), lab)
 }
 
 .tab <- function(id, title, data, footnote = NULL) list(id = id, title = title, data = data, footnote = footnote)
@@ -68,9 +75,10 @@ arm_order <- function(who, drugs = default_drugs()) {
 
 # ---- Table 2: baseline -----------------------------------------------------------
 .t2 <- function(prep, arms) {
-  w <- prep$who; b <- prep$base
+  w <- prep$who; b <- prep$base; st <- prep$settings
   b$arm <- w$arm[match(b$id, w$id)]
-  to <- if (identical(prep$settings$output_lang, "pt")) " a " else " to "
+  b$site <- w$site[match(b$id, w$id)]
+  to <- if (identical(st$output_lang, "pt")) " a " else " to "
   rng <- function(lo, hi, d) paste0(.f(lo, d), if (isTRUE(lo < 0 || hi < 0)) to else "\u2013", .f(hi, d))
   mmr <- function(x, d = 1) { x <- x[!is.na(x)]; if (!length(x)) "\u2013" else
     paste0(.f(mean(x), d), "\n(", rng(min(x), max(x), d), ")") }
@@ -78,10 +86,17 @@ arm_order <- function(who, drugs = default_drugs()) {
     paste0(.f(stats::median(x), d), "\n(", rng(stats::quantile(x, .25), stats::quantile(x, .75), d), ")") }
   gmr <- function(x) { x <- x[!is.na(x) & x > 0]; if (!length(x)) "\u2013" else
     paste0(.fi(exp(mean(log(x)))), "\n(", .fi(min(x)), "\u2013", .fi(max(x)), ")") }
+  vars <- c("Age (years)" = "age_years", "Weight (kg)" = "weight_clean", "Weight-for-age z-score" = "waz_clean",
+            "Artemisinin dose (mg/kg/day)" = "art_mgkg_day", "Parasitaemia (parasites/\u00b5L)" = "parasitemia_d0",
+            "Haemoglobin (g/dL)" = "hb_clean")
+  si <- .site_info_rows(st$site_info)
   long <- do.call(rbind, lapply(arms$arm, function(a) {
     x <- b[b$arm == a, ]
     nf <- sum(x$sex == "F", na.rm = TRUE); ns <- sum(!is.na(x$sex))
     rbind(
+      if (!is.null(si)) { sa <- arms$site[arms$arm == a]
+        data.frame(group = "Site", row = names(si), value = vapply(si, function(v) { y <- v[sa]; if (is.null(y) || is.na(y)) "\u2013" else y }, ""),
+                   stringsAsFactors = FALSE) },
       data.frame(group = "Summary", row = c("N", "Female, n/N (%)", "WAZ available, n"),
                  value = c(.fi(nrow(x)), paste0(nf, "/", ns, " (", .f(100 * nf / max(ns, 1), 0), "%)"),
                            .fi(sum(!is.na(x$waz_clean))))),
@@ -91,13 +106,13 @@ arm_order <- function(who, drugs = default_drugs()) {
                  value = c(mmr(x$age_years), mmr(x$weight_clean), mmr(x$waz_clean, 2), mmr(x$art_mgkg_day, 2),
                            gmr(x$parasitemia_d0), mmr(x$hb_clean))),
       data.frame(group = "Median (IQR)",
-                 row = c("Age (years)", "Weight (kg)", "Weight-for-age z-score",
-                         "Artemisinin dose (mg/kg/day)", "Parasitaemia (parasites/\u00b5L)", "Haemoglobin (g/dL)"),
+                 row = names(vars),
                  value = c(miq(x$age_years), miq(x$weight_clean), miq(x$waz_clean, 2), miq(x$art_mgkg_day, 2),
                            miq(x$parasitemia_d0, 0), miq(x$hb_clean)))
     ) |> transform(arm = a)
   }))
-  lim <- prep$settings$limits
+  out <- .wide(long, arms)
+  lim <- st$limits
   fn <- c(
     paste0("WAZ: WHO Child Growth Standards (< 5 years) and WHO 2007 reference (5\u201310 years); not available above 10 years. ",
            "Weight values with WAZ < ", lim$waz_min, " or > ", lim$waz_max, ", or outside ", lim$weight_min_over10, "\u2013",
@@ -105,7 +120,100 @@ arm_order <- function(who, drugs = default_drugs()) {
            sum(b$weight_flag), ")."),
     paste0("Haemoglobin values outside ", lim$hb_min, "\u2013", lim$hb_max, " g/dL were excluded (n = ", sum(b$hb_flag), ")."),
     "Artemisinin dose: mg of the artemisinin component per kg per day, estimated from day 0 weight and the protocol weight bands (assumes protocol dosing).")
-  .tab("t2", "Table 2. Baseline characteristics by site and drug", .wide(long, arms), fn)
+  mode <- if (is.null(st$t2_tests)) "columns" else st$t2_tests
+  if (mode != "none") {
+    pt <- baseline_tests(prep, vars)
+    if (!is.null(pt)) {
+      key <- function(g, r) paste(g, r, sep = "\r")
+      cols <- setdiff(names(pt), c("group", "row"))
+      if (mode == "columns") {
+        for (k in cols) { v <- pt[[k]][match(key(out$group, out$row), key(pt$group, pt$row))]; out[[k]] <- ifelse(is.na(v), "", v) }
+      } else {
+        fn <- c(fn, vapply(seq_len(nrow(pt)), function(i) paste0(pt$row[i], ": ", paste(paste0(cols, " ", pt[i, cols]), collapse = "; ")), ""))
+      }
+      fn <- c(fn, paste0("p-values: between sites (all arms of a site together) and between the arms of each site; ",
+                         "Kruskal-Wallis (more than two groups) or Wilcoxon rank-sum (two groups) tests for continuous variables, Fisher's exact test for sex."))
+    }
+  }
+  if (!is.null(si)) fn <- c(fn, attr(si, "footnote"))
+  .tab("t2", "Table 2. Baseline characteristics by site and drug", out, fn)
+}
+
+#' Tests of baseline characteristics between sites and between arms within each site
+#'
+#' Continuous variables: Kruskal-Wallis (more than two groups) or Wilcoxon
+#' rank-sum (two groups); sex: Fisher's exact test.
+#' @return data frame: group, row (as in Table 2), then one column of
+#'   formatted p-values per comparison ("p, sites"; "p, arms: <site>")
+#' @export
+baseline_tests <- function(prep, vars = NULL) {
+  w <- prep$who; b <- prep$base
+  if (is.null(vars)) vars <- c("Age (years)" = "age_years", "Weight (kg)" = "weight_clean", "Weight-for-age z-score" = "waz_clean",
+                               "Artemisinin dose (mg/kg/day)" = "art_mgkg_day", "Parasitaemia (parasites/\u00b5L)" = "parasitemia_d0",
+                               "Haemoglobin (g/dL)" = "hb_clean")
+  b$arm <- w$arm[match(b$id, w$id)]; b$site <- w$site[match(b$id, w$id)]
+  test_cont <- function(x, g) {
+    ok <- !is.na(x) & !is.na(g); x <- x[ok]; g <- factor(g[ok])
+    if (nlevels(g) < 2 || any(table(g) == 0)) return(NA_real_)
+    tryCatch(if (nlevels(g) == 2) suppressWarnings(stats::wilcox.test(x ~ g, exact = FALSE)$p.value) else stats::kruskal.test(x, g)$p.value,
+             error = function(e) NA_real_)
+  }
+  test_sex <- function(x, g) {
+    ok <- !is.na(x) & !is.na(g); tb <- table(factor(g[ok]), factor(x[ok]))
+    if (nrow(tb) < 2 || ncol(tb) < 2) return(NA_real_)
+    tryCatch(stats::fisher.test(tb, simulate.p.value = nrow(tb) > 2 && sum(tb) > 300, B = 1e5)$p.value, error = function(e) NA_real_)
+  }
+  comps <- list()
+  if (length(unique(b$site)) > 1) comps[["p, sites"]] <- b$site
+  for (si in sort(unique(b$site))) {
+    if (length(unique(b$arm[b$site %in% si])) > 1) comps[[paste0("p, arms: ", si)]] <- ifelse(b$site %in% si, b$arm, NA)
+  }
+  if (!length(comps)) return(NULL)
+  rows <- rbind(data.frame(group = "Summary", row = "Female, n/N (%)", var = "sex", stringsAsFactors = FALSE),
+                data.frame(group = "Median (IQR)", row = names(vars), var = unname(vars), stringsAsFactors = FALSE))
+  out <- rows[, c("group", "row")]
+  for (k in names(comps)) {
+    g <- comps[[k]]
+    out[[k]] <- vapply(rows$var, function(v) .fp(if (v == "sex") test_sex(b$sex, g) else if (v %in% names(b)) test_cont(b[[v]], g) else NA), "")
+  }
+  out
+}
+
+# Optional rows of Table 2 from the site information (one named list element per row)
+.site_info_rows <- function(si) {
+  if (is.null(si) || !nrow(si)) return(NULL)
+  names(si) <- tolower(names(si))
+  out <- list()
+  if ("transmission_stratum" %in% names(si)) {
+    v <- si$transmission_stratum
+    if ("incidence_per_1000" %in% names(si)) v <- ifelse(is.na(si$incidence_per_1000), v, paste0(v, " (", si$incidence_per_1000, ")"))
+    out[[if ("incidence_per_1000" %in% names(si)) "Transmission stratum (incidence per 1,000)" else "Transmission stratum"]] <- stats::setNames(v, si$site)
+  }
+  if ("age_eligibility" %in% names(si)) out[["Age eligibility"]] <- stats::setNames(as.character(si$age_eligibility), si$site)
+  if (!length(out)) return(NULL)
+  attr(out, "footnote") <- if ("incidence_note" %in% names(si) && any(!is.na(si$incidence_note))) si$incidence_note[!is.na(si$incidence_note)][1] else NULL
+  out
+}
+
+#' Read the optional site information sheet
+#'
+#' Sheet "Sites" (or "Locais") of the clinical workbook, or a separate file,
+#' with columns `site`, `transmission_stratum`, `incidence_per_1000`,
+#' `age_eligibility` and optionally `incidence_note` (a footnote, e.g. the
+#' source and year of the incidence). Used for optional rows of Table 2
+#' (`settings$site_info`).
+#' @return data frame or NULL
+#' @export
+read_site_info <- function(path, sheet = NULL) {
+  if (!tolower(tools::file_ext(path)) %in% c("xlsx", "xls")) return(as.data.frame(utils::read.csv(path, stringsAsFactors = FALSE)))
+  sh <- readxl::excel_sheets(path)
+  if (is.null(sheet)) sheet <- sh[tolower(sh) %in% c("sites", "locais", "site_info")][1]
+  if (is.na(sheet)) return(NULL)
+  d <- as.data.frame(readxl::read_excel(path, sheet = sheet, col_types = "text"))
+  names(d) <- tolower(trimws(names(d)))
+  names(d)[names(d) %in% c("local", "provincia")] <- "site"
+  if (!"site" %in% names(d)) return(NULL)
+  d
 }
 
 # ---- Table 3: slide negativity day 2/3 --------------------------------------------
@@ -123,12 +231,12 @@ arm_order <- function(who, drugs = default_drugs()) {
       n <- sum(known); k <- sum(!is.na(p) & p == 0)
       ci <- cp_interval(k, n)
       data.frame(arm = a, row = paste("Day", d),
-                 value = if (n) paste0(k, "/", n, "\n", .pct_ci(ci[["est"]], ci[["lower"]], ci[["upper"]], 0)) else "\u2013")
+                 value = if (n) paste0(k, "/", n, ", ", .pct_ci(ci[["est"]], ci[["lower"]], ci[["upper"]], 0)) else "\u2013")
     }))
   }))
   dl <- if (length(days) == 1) paste("day", days) else paste("days", paste(utils::head(days, -1), collapse = ", "), "and", utils::tail(days, 1))
   .tab("t3", paste("Table 3. Proportion of negative slides on", dl), .wide(long, arms),
-       "Negative n/N, % (95% CI, Clopper-Pearson). Denominator: patients with a slide read on that day.")
+       "Negative slides n/N, % (95% CI). CI: confidence interval (Clopper-Pearson). Denominator: participants with a slide read on that day.")
 }
 
 # ---- Table 4: outcomes -------------------------------------------------------------
@@ -173,6 +281,16 @@ arm_order <- function(who, drugs = default_drugs()) {
                  value = .fi(sum(cl == "IND" & x$failure_day >= prep$settings$early_day)))
     }))
     if (all(ind_block$value %in% c("0", "\u2013"))) ind_block <- NULL
+    if (!is.null(ind_block) && isTRUE(prep$settings$t4_ind_reasons)) {
+      rs <- indeterminate_reasons(prep)
+      lv <- c("Recurrence sample negative or failed", "Day 0 sample missing, negative or failed",
+              "Recurrence not genotyped", "Marker needed for the call not typed")
+      ind_block <- rbind(ind_block, do.call(rbind, lapply(arms$arm, function(a) {
+        x <- rs[rs$arm == a, ]
+        data.frame(arm = a, group = "Indeterminate recurrences", row = paste0("\u2003", lv),
+                   value = vapply(lv, function(l) .fi(sum(x$reason == l)), ""), stringsAsFactors = FALSE)
+      })))
+    }
     long <- rbind(long1, by_day("Recrudescences by day", "R"), by_day("New infections by day", "NI"), ind_block)
   } else {
     long <- rbind(long1, by_day("Late treatment failures by day (not genotyped)", "IND"))
@@ -220,17 +338,18 @@ arm_order <- function(who, drugs = default_drugs()) {
     nfmt <- if (r$type == "probabilistic") function(x) .f(x, 1) else .fi
     if (analysis == "PP") {
       data.frame(arm = r$arm, group = r$group, row = c("N", "Failures", "Efficacy % (95% CI)"),
-                 value = c(nfmt(r$n), nfmt(r$failures), .pct_ci(r$est, r$lower, r$upper)))
+                 value = c(nfmt(r$n), nfmt(r$failures), .pct_ci(r$est, r$lower, r$upper, pct = FALSE)))
     } else {
-      rows <- c("N", "ACPR", "Failures", "Censored: new infection",
+      unc <- r$method == "uncorrected"
+      rows <- c("N", "ACPR", "Failures", if (!unc) "Censored: new infection",
                 if (any(e$cens_lpf > 0)) "Censored: LPF",
-                if (any(e$cens_ind > 0)) "Censored: indeterminate",
-                "Censored: lost to follow-up or excluded", "KM efficacy % (95% CI)")
+                if (!unc && any(e$cens_ind > 0)) "Censored: indeterminate",
+                "Censored: withdrawn or lost to follow-up", "KM efficacy % (95% CI)")
       vals <- c(N = nfmt(r$n), ACPR = .fi(r$acpr), Failures = nfmt(r$failures),
                 "Censored: new infection" = nfmt(r$cens_new), "Censored: LPF" = nfmt(r$cens_lpf),
                 "Censored: indeterminate" = nfmt(r$cens_ind),
-                "Censored: lost to follow-up or excluded" = nfmt(r$cens_other),
-                "KM efficacy % (95% CI)" = .pct_ci(r$est, r$lower, r$upper))
+                "Censored: withdrawn or lost to follow-up" = nfmt(r$cens_other),
+                "KM efficacy % (95% CI)" = .pct_ci(r$est, r$lower, r$upper, pct = FALSE))
       data.frame(arm = r$arm, group = r$group, row = rows, value = unname(vals[rows]))
     }
   }))
@@ -256,6 +375,7 @@ arm_order <- function(who, drugs = default_drugs()) {
                                  .eff_tab(prep$efficacy$primary, "KM", arms), .eff_footnote(prep))
 .t7 <- function(prep, arms) {
   e <- prep$efficacy$secondary
+  if (is.null(e) || !nrow(e)) return(NULL)
   pp <- .eff_tab(e, "PP", arms); km <- .eff_tab(e, "KM", arms)
   pp$group <- paste0("Per protocol: ", pp$group); km$group <- paste0("Kaplan-Meier: ", km$group)
   .tab("t7", "Table 7. Secondary outcome: efficacy against clinical failure (ETF and LCF)", rbind(pp, km),
@@ -323,6 +443,7 @@ build_tables <- function(prep) {
                t4b = .t4b(prep, arms), t5 = .t5(prep, arms), t6 = .t6(prep, arms), t7 = .t7(prep, arms),
                t8 = .t8(prep), t9 = .t9(prep))
   if (!is.null(prep$conc) && nrow(prep$conc)) tabs <- c(tabs, concentration_tables(prep))
+  if (!is.null(prep$geno)) tabs$t12 <- tryCatch(.diversity_table(prep), error = function(e) NULL)
   tabs <- tabs[!vapply(tabs, is.null, logical(1))]
   lapply(tabs, .tr_table, lang = prep$settings$output_lang)
 }
@@ -344,20 +465,26 @@ tes_flextable <- function(tab, arms = NULL, width = NULL) {
       ft <- flextable::flextable(d)
     }
     arm_cols <- setdiff(names(d), c("group", "row"))
-    lab <- if (!is.null(arms)) arms$label[match(arm_cols, arms$arm)] else sub(" - ", "\n", arm_cols)
+    lab <- if (!is.null(arms)) .col_labels(arm_cols, arms) else sub(" - ", "\n", arm_cols)
     ft <- flextable::set_header_labels(ft, values = setNames(as.list(c("", lab)), c("row", arm_cols)))
     ft <- flextable::align(ft, j = arm_cols, align = "center", part = "all")
     ft <- flextable::bold(ft, j = "row", part = "body")
   }
+  if (length(tab$footnote)) ft <- flextable::add_footer_lines(ft, tab$footnote)
+  # gene names and n, N, p in italics (before the text styles, which the new chunks inherit)
+  ft <- .italicize_ft(ft)
   ft <- flextable::bg(ft, bg = "#1a1a1a", part = "header")
   ft <- flextable::color(ft, color = "white", part = "header")
   ft <- flextable::bold(ft, part = "header")
   ft <- flextable::fontsize(ft, size = 9, part = "all")
   ft <- flextable::set_caption(ft, tab$title)
-  if (length(tab$footnote)) ft <- flextable::add_footer_lines(ft, tab$footnote)
   ft <- flextable::font(ft, fontname = "Arial", part = "all")
   ft <- flextable::fontsize(ft, size = 8, part = "footer")
   ft <- flextable::padding(ft, padding.top = 2, padding.bottom = 2, padding.left = 3, padding.right = 3, part = "all")
+  ft <- flextable::padding(ft, padding.top = 0.5, padding.bottom = 0.5, part = "footer")
+  ft <- flextable::line_spacing(ft, space = 1, part = "all")
+  # long tables: light separators between rows
+  if (isTRUE(tab$separators)) ft <- flextable::border_inner_h(ft, border = officer::fp_border(color = "#C8C8C8", width = 0.4), part = "body")
   ft <- flextable::autofit(ft)
   if (!is.null(width)) ft <- flextable::fit_to_width(ft, max_width = width)
   ft
@@ -381,7 +508,7 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   d <- tab$data
   grouped <- "row" %in% names(d) && !isTRUE(tab$plain)
   cols <- if (grouped) setdiff(names(d), "group") else names(d)
-  hdr <- if (grouped && !is.null(arms)) c("", arms$label[match(cols[-1], arms$arm)]) else cols
+  hdr <- if (grouped && !is.null(arms)) c("", .col_labels(cols[-1], arms)) else cols
   sizes <- if (is.null(layout)) seq(size, 7, by = -0.5) else layout$size
   for (sz in sizes) {
     ft <- tes_flextable(tab, arms)
@@ -406,6 +533,9 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   ft <- flextable::width(ft, width = w)
   if (title) {
     ft <- flextable::add_header_lines(ft, tab$title)
+    sp <- .split_ital(tab$title)
+    if (any(sp$ital)) ft <- flextable::compose(ft, i = 1, j = 1, part = "header",
+      value = do.call(flextable::as_paragraph, lapply(seq_len(nrow(sp)), function(k) if (sp$ital[k]) flextable::as_i(sp$txt[k]) else flextable::as_chunk(sp$txt[k]))))
     ft <- flextable::bg(ft, i = 1, bg = "white", part = "header")
     ft <- flextable::color(ft, i = 1, color = "black", part = "header")
     ft <- flextable::align(ft, i = 1, align = "left", part = "header")
@@ -414,6 +544,7 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
     ft <- flextable::border_remove(ft)
     ft <- flextable::hline(ft, i = 1, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "header")
     ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = "#1a1a1a", width = 1.5), part = "body")
+    if (isTRUE(tab$separators)) ft <- flextable::border_inner_h(ft, border = officer::fp_border(color = "#C8C8C8", width = 0.4), part = "body")
   }
   attr(ft, "tes_layout") <- list(size = sz, widths = w)
   ft
@@ -436,7 +567,8 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
 
 # Width (inches) of the longest word of each string, Arial/Helvetica metrics
 .word_width <- function(x, size, bold = FALSE) {
-  x <- unique(unlist(strsplit(as.character(x[!is.na(x)]), "[[:space:]]+")))
+  # text wraps at spaces and line breaks only (not at non-breaking spaces)
+  x <- unique(unlist(strsplit(as.character(x[!is.na(x)]), "[ \t\n]+")))
   x <- x[nzchar(x)]
   if (!length(x)) return(0)
   old <- grDevices::dev.cur()
@@ -473,11 +605,11 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   if (!svg) { .pdf_device(path, width, height); open <- TRUE }
   list(
     svg = svg,
-    new_page = function() {
+    new_page = function(w = width, h = height) {
       n <<- n + 1
       if (svg) {
         if (open) grDevices::dev.off()
-        svglite::svglite(file.path(dir, sprintf("p%04d.svg", n)), width = width, height = height, bg = "white")
+        svglite::svglite(file.path(dir, sprintf("p%04d.svg", n)), width = w, height = h, bg = "white")
         open <<- TRUE
       } else grid::grid.newpage()
     },
@@ -497,7 +629,7 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
 
 # Characters outside CP1252 replaced for the PDF device (indents use an em space)
 .pdf_safe_tab <- function(tab) {
-  f <- function(x) if (is.character(x)) gsub("\u2003", "\u00a0\u00a0\u00a0", x, fixed = TRUE) else x
+  f <- function(x) if (is.character(x)) gsub("\u03b1", "alpha", gsub("\u2003", "\u00a0\u00a0\u00a0", x, fixed = TRUE), fixed = TRUE) else x
   tab$data[] <- lapply(tab$data, f); tab$title <- f(tab$title); tab$footnote <- f(tab$footnote)
   tab
 }
@@ -519,4 +651,28 @@ table_flextable_fixed <- function(tab, arms = NULL, width = 6.5, size = 10, titl
   on.exit(grDevices::dev.off())
   plot(gr)
   invisible(path)
+}
+
+#' Reasons for indeterminate recurrences (primary classification)
+#'
+#' Late failures on or after the early day that the primary method leaves
+#' indeterminate: recurrence sample negative or failed; day 0 sample missing,
+#' negative or failed; recurrence not genotyped; or both samples genotyped but
+#' a marker needed for the call not typed in one of them.
+#' @return data frame: id, arm, site, status, reason
+#' @export
+indeterminate_reasons <- function(prep) {
+  w <- prep$who; calls <- .primary_calls(prep)
+  x <- w[w$who_class %in% c("LCF", "LPF") & w$failure_day >= prep$settings$early_day, , drop = FALSE]
+  cl <- unname(calls[x$id]); cl[is.na(cl)] <- "IND"
+  x <- x[cl == "IND", , drop = FALSE]
+  if (!nrow(x)) return(data.frame(id = character(), arm = character(), site = character(), status = character(), reason = character()))
+  st <- prep$pairs$status[match(x$id, prep$pairs$id)]
+  st[is.na(st)] <- "not genotyped"
+  reason <- dplyr::case_when(
+    st == "recurrence negative / failed" ~ "Recurrence sample negative or failed",
+    st %in% c("day 0 negative / failed", "no day 0 sample") ~ "Day 0 sample missing, negative or failed",
+    st %in% c("not genotyped", "no recurrence sample") ~ "Recurrence not genotyped",
+    TRUE ~ "Marker needed for the call not typed")
+  data.frame(id = x$id, arm = x$arm, site = x$site, status = st, reason = reason, stringsAsFactors = FALSE)
 }

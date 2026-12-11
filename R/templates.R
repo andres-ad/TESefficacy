@@ -205,7 +205,12 @@ write_template <- function(type = c("clinical", "genotypes", "concentration", "d
     ex <- .rename_to_lang(.example_clinical(), dict, lang)
     codes <- tes_exclusion_codes()
     codes <- data.frame(code = codes$code, description = codes[[lang]])
-    extra <- setNames(list(codes), lb$codes)
+    # optional site information (rows of Table 2): one row per site, column names in English
+    st <- unique(.example_clinical()$site)
+    sites <- data.frame(site = st, transmission_stratum = rep(c("Low", "Moderate"), length.out = length(st)),
+                        incidence_per_1000 = rep(NA_real_, length(st)), age_eligibility = rep("6\u201359 months", length(st)),
+                        incidence_note = rep(NA_character_, length(st)))
+    extra <- setNames(list(codes, sites), c(lb$codes, if (lang == "pt") "Locais" else "Sites"))
     .write_template(path, ex, dict, ins, lang, extra)
   } else if (type == "genotypes") {
     dict <- genotype_dictionary()

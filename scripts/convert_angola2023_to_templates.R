@@ -137,7 +137,14 @@ setdiff(conc$id, clin$id)
 # ---- Write templates (English headers) -------------------------------------------------------
 dict <- clinical_dictionary()
 names(clin) <- ifelse(names(clin) %in% dict$key, dict$en[match(names(clin), dict$key)], names(clin))
-write.xlsx(list(Data = clin), file.path(dir_out, "clinical.xlsx"))
+# site information for the optional rows of Table 2 (check that the names match clin$site)
+sort(unique(clin$site))
+sites <- data.frame(site = c("Benguela", "Lunda Sul", "Zaire"),
+                    transmission_stratum = c("Low", "Moderate", "Moderate"),
+                    incidence_per_1000 = c(292, 369, 403),
+                    age_eligibility = c("6\u2013143 months", "6\u201359 months", "6\u201359 months"))
+setdiff(sites$site, clin$site)   # must be empty
+write.xlsx(list(Data = clin, Sites = sites), file.path(dir_out, "clinical.xlsx"))
 write.xlsx(list(Data = geno, Markers = default_markers()), file.path(dir_out, "genotypes.xlsx"))
 write.xlsx(list(Data = conc), file.path(dir_out, "concentration.xlsx"))
 
@@ -145,5 +152,6 @@ write.xlsx(list(Data = conc), file.path(dir_out, "concentration.xlsx"))
 chk_clin <- read_clinical(file.path(dir_out, "clinical.xlsx"))
 chk_geno <- read_genotypes(file.path(dir_out, "genotypes.xlsx"), clinical_ids = chk_clin$data$id)
 chk_conc <- read_concentration(file.path(dir_out, "concentration.xlsx"), clinical_ids = chk_clin$data$id)
+read_site_info(file.path(dir_out, "clinical.xlsx"))
 rbind(chk_clin$issues, chk_geno$issues, chk_conc$issues)
 table(classify_who(chk_clin$data)$who_class)

@@ -148,7 +148,8 @@ test_that("Supplementary File is written in Word and PDF", {
   expect_true(all(file.exists(file.path(d, c("s.docx", "s.pdf")))))
   b <- TESefficacy:::.supp_blocks(r, supplementary_sections(), NULL, 6.5)
   titles <- unlist(lapply(b, function(x) if (x$type == "table") x$tab$title))
-  expect_match(titles[1], "^Table S1\\. ")
+  expect_match(titles[1], "^Table SM1\\. ")
+  expect_true(any(grepl("^Table S1\\. ", titles)))
   expect_equal(length(unique(sub("\\..*", "", titles))), length(titles))
   st$output_lang <- "pt"
   rp <- finalize_tes(prepare_tes(cl, ge, co, settings = st))

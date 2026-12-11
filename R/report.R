@@ -16,7 +16,7 @@ export_xlsx <- function(res, path) {
   arms <- arm_order(res$who, res$drugs)
   for (t in res$tables) .write_table_sheet(wb, substr(t$id, 1, 31), t, arms)
   add("efficacy_primary", res$efficacy$primary, "Efficacy (primary outcome), numeric")
-  add("efficacy_secondary", res$efficacy$secondary, "Efficacy (secondary outcome: ETF + LCF), numeric")
+  if (!is.null(res$efficacy$secondary)) add("efficacy_secondary", res$efficacy$secondary, "Efficacy (secondary outcome: ETF + LCF), numeric")
   pat <- merge(res$who, res$base[, setdiff(names(res$base), c("sex"))], by = "id", all.x = TRUE)
   add("patients", pat, "One row per patient: WHO classification and baseline variables")
   if (!is.null(res$recurrences) && nrow(res$recurrences)) add("recurrences", res$recurrences, "One row per late treatment failure")
@@ -138,7 +138,7 @@ export_figures <- function(res, path, formats = c("pdf", "png")) {
   grouped <- "row" %in% names(d) && !isTRUE(tab$plain)
   if (grouped) {
     arm_cols <- setdiff(names(d), c("group", "row"))
-    hdr <- c("", if (!is.null(arms)) arms$label[match(arm_cols, arms$arm)] else sub(" - ", "\n", arm_cols))
+    hdr <- c("", if (!is.null(arms)) .col_labels(arm_cols, arms) else sub(" - ", "\n", arm_cols))
     body <- list(); grp_rows <- integer()
     groups <- if ("group" %in% names(d)) unique(d$group) else NA
     for (g in groups) {

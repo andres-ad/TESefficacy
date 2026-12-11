@@ -4,17 +4,32 @@
 \alias{conc_failure_models}
 \title{Failure as a function of day 7 concentration: crude and adjusted models}
 \usage{
-conc_failure_models(prep, d = conc_data(prep))
+conc_failure_models(prep, d = conc_data(prep), strategy = NULL)
+}
+\arguments{
+\item{strategy}{named character vector (`unc`, `cor`, `new`) of "full",
+"single" or "none"; default `settings$conc_adjust`}
 }
 \value{
-data frame, one row per outcome and model
+data frame, one row per outcome and model; attribute `flow` counts
+  the participants excluded (concentration of zero, missing covariates)
 }
 \description{
 Firth's penalised logistic regression (suited to few events) of three
 outcomes against log2 concentration: uncorrected failure (ETF, LCF, LPF),
 PCR-corrected failure (ETF, failures before the early day, recrudescences;
 new infections and indeterminate excluded) and new infection (vs ACPR).
-Adjusted models add site (or arm) and the covariates of the concentration
-settings (dose, WAZ, age, sex). Odds ratios are per halving of the
-concentration. Crude and adjusted models use the same participants.
+Odds ratios are per halving of the concentration.
+}
+\details{
+Adjustment (`settings$conc_adjust`, one entry per outcome):
+* `"full"`: one model with site (or arm, a categorical term) and all the
+  covariates of the concentration settings (dose, WAZ, age as continuous
+  linear terms; optionally sex);
+* `"single"`: one model per covariate (site, dose, WAZ, age), each
+  adjusting for that covariate only; the range of these odds ratios is
+  reported. Used when there are too few events for a full model.
+Default: full adjustment for uncorrected failure only, one covariate at a
+time for PCR-corrected failure and new infection. All models of an outcome
+are fitted on the same participants (complete data for every covariate).
 }

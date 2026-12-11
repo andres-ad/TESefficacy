@@ -13,8 +13,17 @@ default_settings <- function() {
     amp_allele_col = "pseudocigar_masked",
     t1_rows = c("LFU", "WTH", "VIO", "SPP"),  # Table 1: exclusion rows shown
     t1_group = character(),     # Table 1: exclusion codes added up in one "Withdrawn" row (e.g. c("WTH", "VIO", "SPP"))
+    t2_tests = "columns",       # Table 2: p-values between sites and between arms of a site: "columns", "footnote" or "none"
+    site_info = NULL,           # Table 2: optional site rows (read_site_info(): transmission stratum, incidence, age eligibility)
     t3_days = c(2, 3),          # Table 3: days reported
+    t4_ind_reasons = FALSE,     # Table 4: break down indeterminate recurrences by reason
+    secondary_outcome = FALSE,  # efficacy against clinical failure (ETF + LCF; Table 7)
     group = "site",             # allele frequencies: "site", "arm" or "pooled"
+    allele_matching = "auto",   # match counting: "auto" (exact when sizes are binned), "exact" or "tolerance"
+    snap_alleles = FALSE,       # move sizes within snap_window bp of the snap_step grid to the known allele (all methods)
+    snap_step = 3, snap_window = 1.5,
+    aster_binning = "pairwise", # alleles for ASTER and diversity: "pairwise" (bin never wider than the tolerance) or "chained"
+    aster_coi = "second",       # ASTER COI: "second" (second-highest allele count) or "highest"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
     prob_threshold = 0.5,       # threshold to display probabilistic calls as R/NI
@@ -29,7 +38,9 @@ default_settings <- function() {
     conc_name = "lumefantrine", # analyte name used in tables and figures
     conc_unit = "\u00b5g/mL",
     conc_threshold = 0.2,       # threshold in conc_unit (NA = no threshold analysis)
-    conc_lloq = NA,             # if set, BLQ values are imputed as LLOQ/2
+    conc_lloq = NA,             # assay LLOQ in conc_unit (e.g. 0.0391 \u00b5g/mL)
+    conc_blq = "auto",          # values below the LLOQ: "auto" (LLOQ/2 when the LLOQ is set), "none", "impute", "exclude"
+    conc_adjust = c(unc = "full", cor = "single", new = "single"),  # Firth models: "full", "single" (one covariate at a time) or "none"
     conc_mvr_pop = "acpr",      # multivariable model: "acpr" (ACPR only) or "all" (adjusted for outcome)
     conc_covariates = c("dose", "waz", "age")  # also available: "sex"
   )
@@ -55,6 +66,34 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
+  # optional: sizes off the allele grid moved to the nearest known allele (within the binning window)
+  if (!is.null(geno) && isTRUE(settings$snap_alleles)) {
+    geno$markers <- markers
+    geno <- snap_alleles(geno, step = if (is.null(settings$snap_step)) 3 else settings$snap_step,
+                         within = if (is.null(settings$snap_window)) 1.5 else settings$snap_window)
+    sn <- attr(geno, "snapped")
+    if (!is.null(sn) && nrow(sn))
+      issues <- .add_issue(issues, "info", "genotypes", message = .msg("geno_snapped", clin_res$lang, nrow(sn),
+                           paste(utils::head(paste0(sn$id, " d", sn$day, " ", sn$marker, " ", sn$size, "\u2192", sn$nearest), 12), collapse = "; ")))
+  }
+  markers <- matching_markers(markers, geno, if (is.null(settings$allele_matching)) "auto" else settings$allele_matching)
+  ck <- attr(markers, "check")
+  if (!is.null(ck)) for (i in seq_len(nrow(ck))) {
+    tol <- markers$match_tol_bp[match(ck$marker[i], markers$marker)]
+    issues <- .add_issue(issues, "info", "genotypes", column = ck$marker[i],
+                         message = .msg(if (ck$sizes[i] == "binned") "geno_sizes_binned" else "geno_sizes_raw", clin_res$lang,
+                                        ck$marker[i], ck$n_distinct[i], tol))
+  }
+  if (!is.null(geno) && !is.null(ck)) {
+    og <- allele_grid_check(geno, markers)
+    nfr <- sum(geno$alleles$marker %in% ck$marker)
+    # sizes mostly on a 3 bp grid (binned by the lab): list those off it
+    if (nrow(og) && nrow(og) < 0.2 * nfr)
+      issues <- .add_issue(issues, "info", "genotypes", message = .msg("geno_off_grid", clin_res$lang, nrow(og), nfr,
+                           paste(utils::head(paste0(og$id, " d", og$day, " ", og$marker, " ", og$size), 12), collapse = "; ")))
+  }
+  if (!is.null(conc_res) && !is.null(conc_res$data))
+    issues <- rbind(issues, .conc_issues(conc_res$data, settings$conc_lloq, clin_res$lang))
   pairs <- recurrence_pairs(who, geno, settings$early_day)
   mc <- if (!is.null(geno)) match_counting(pairs, geno, markers, settings$match_strict_pct, settings$match_loose_pct,
                                            settings$match_min_typed_pct) else NULL
@@ -144,7 +183,7 @@ compute_efficacy <- function(prep, methods = build_methods(prep)) {
   s <- prep$settings
   prim <- efficacy_table(prep$who, methods, "any", s$early_day, s$ind, s$n_draws)
   pm <- if (s$primary_method %in% names(methods)) methods[s$primary_method] else if (length(methods)) methods[1] else list()
-  sec <- efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws)
+  sec <- if (isTRUE(s$secondary_outcome)) efficacy_table(prep$who, pm, "clinical", s$early_day, s$ind, s$n_draws) else NULL
   list(primary = prim, secondary = sec)
 }
 
@@ -162,11 +201,23 @@ run_tes <- function(prep, run_malrebay = FALSE, run_aster = FALSE, verbose = FAL
                                     verbose = verbose)
     }
     if (run_aster && aster_available()) {
-      prep$aster <- run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group,
-                              s$pdet, s$aster_prior, s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0)
+      prep$aster <- run_aster_prep(prep)
     }
   }
   finalize_tes(prep)
+}
+
+#' Run ASTER with the settings of a prepared object
+#'
+#' @param coi,binning override `settings$aster_coi` ("second" or "highest") and
+#'   `settings$aster_binning` ("pairwise" or "chained"), e.g. for a sensitivity analysis
+#' @export
+run_aster_prep <- function(prep, coi = NULL, binning = NULL) {
+  s <- prep$settings
+  if (is.null(coi)) coi <- if (is.null(s$aster_coi)) "second" else s$aster_coi
+  if (is.null(binning)) binning <- if (is.null(s$aster_binning)) "pairwise" else s$aster_binning
+  run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group, s$pdet, s$aster_prior,
+            s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0, binning = binning, coi = coi)
 }
 
 #' Compute efficacy and tables for a prepared object (after classifiers ran)
