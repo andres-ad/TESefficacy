@@ -87,6 +87,9 @@ app_ui <- function() {
           bslib::card(
             bslib::card_header(.t("table_opts")),
             .radio("t2_tests", .t("t2_tests"), c("t2_columns", "t2_footnote", "t2_none"), c("columns", "footnote", "none"), inline = TRUE),
+            shiny::checkboxGroupInput("t2_compare", .t("t2_compare"), inline = TRUE, selected = c("sites", "arms"),
+                                      choiceNames = lapply(c("cmp_sites", "cmp_arms"), .t), choiceValues = c("sites", "arms")),
+            .radio("p_adjust", .t("p_adjust"), c("adj_none_p", "adj_holm", "adj_bh", "adj_bonf"), c("none", "holm", "BH", "bonferroni"), inline = TRUE),
             shiny::checkboxInput("t4_ind_reasons", .t("t4_ind_reasons"), isTRUE(s$t4_ind_reasons)),
             shiny::uiOutput("sites_info")
           ),
@@ -149,6 +152,8 @@ app_ui <- function() {
             .num_in("conc_thr", .t("conc_thr"), s$conc_threshold, step = 0.05),
             .num_in("conc_lloq", .t("conc_lloq"), NA, step = 0.001)),
           .radio("conc_blq", .t("conc_blq"), c("blq_auto", "blq_none", "blq_impute", "blq_exclude"), c("auto", "none", "impute", "exclude")),
+          .radio("conc_outcome_adjust", .t("conc_outcome_adjust"), c("adj_none_p", "adj_holm", "adj_bh", "adj_bonf"), c("none", "holm", "BH", "bonferroni"),
+                 selected = "BH", inline = TRUE),
           shiny::h6(.t("firth_adjust")),
           .radio("adj_unc", .t("firth_unc"), c("adj_full", "adj_single", "adj_none"), c("full", "single", "none"), selected = s$conc_adjust[["unc"]], inline = TRUE),
           .radio("adj_cor", .t("firth_cor"), c("adj_full", "adj_single", "adj_none"), c("full", "single", "none"), selected = s$conc_adjust[["cor"]], inline = TRUE),
@@ -428,6 +433,7 @@ app_server <- function(input, output, session) {
     s$secondary_outcome <- isTRUE(input$secondary_outcome)
     s$snap_alleles <- isTRUE(input$snap_alleles)
     if (!is.null(input$conc_blq)) s$conc_blq <- input$conc_blq
+    if (!is.null(input$conc_outcome_adjust)) s$conc_outcome_adjust <- input$conc_outcome_adjust
     if (!is.null(input$adj_unc)) s$conc_adjust <- c(unc = input$adj_unc, cor = input$adj_cor, new = input$adj_new)
     s$prob_threshold <- input$prob_threshold
     s$limits <- list(hb_min = input$hb_min, hb_max = input$hb_max, waz_min = input$waz_min, waz_max = input$waz_max,
@@ -483,6 +489,8 @@ app_server <- function(input, output, session) {
     r$settings$t1_group <- if (is.null(input$t1_group)) character() else input$t1_group
     r$settings$t3_days <- if (is.null(input$t3_days)) c(2, 3) else as.numeric(input$t3_days)
     if (!is.null(input$t2_tests)) r$settings$t2_tests <- input$t2_tests
+    r$settings$t2_compare <- if (is.null(input$t2_compare)) character() else input$t2_compare
+    if (!is.null(input$p_adjust)) r$settings$p_adjust <- input$p_adjust
     r$settings$t4_ind_reasons <- isTRUE(input$t4_ind_reasons)
     r$settings$site_info <- rv$sites
     # marker diversity: frequency method chosen on the figure (Table S8, pies, Supplementary File)
