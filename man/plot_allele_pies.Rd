@@ -2,10 +2,11 @@
 % Please edit documentation in R/diversity.R
 \name{plot_allele_pies}
 \alias{plot_allele_pies}
-\title{Allele-frequency pie charts by marker and site}
+\title{Allele-frequency pie charts by marker, allelic family and site}
 \usage{
 plot_allele_pies(res)
 }
 \description{
-Allele-frequency pie charts by marker and site
+One row per locus and, for msp1 and msp2, per allelic family; one column
+per site and one for all sites. Frequencies as in [marker_diversity()].
 }

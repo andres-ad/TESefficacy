@@ -2,20 +2,35 @@
 % Please edit documentation in R/diversity.R
 \name{marker_diversity}
 \alias{marker_diversity}
-\title{Marker diversity by site}
+\title{Marker diversity by site and allelic family}
 \usage{
-marker_diversity(prep, group = c("site", "pooled"))
+marker_diversity(prep, freq = NULL, coi = NULL)
 }
 \value{
-data frame; attribute `freq` holds the allele frequencies
+data frame, one row per site (and "All sites"), locus and family
+  (`family` empty for the locus level); attribute `freq` holds the allele
+  frequencies of each unit
 }
 \description{
-From the day 0 samples with at least one allele, per locus (msp1, msp2,
-poly-alpha, ...) and site: number of samples typed at the locus, number of
-distinct alleles, expected heterozygosity corrected for sample size
-(He = n / (n - 1) * (1 - sum p^2), n = samples typed) and the frequency of
-the most common allele. Alleles are defined as for ASTER
-([bin_alleles()], `settings$aster_binning`); msp1 and msp2 families are
-pooled per locus. Allele frequencies are prevalence-based: the share of
-all allele detections at the locus (each allele counted once per sample).
+From the day 0 samples with at least one allele, for each site and for all
+sites together, per locus (msp1, msp2, poly-alpha, ...) and, for loci with
+several allelic families (msp1: K1, MAD20, RO33; msp2: FC27, IC/3D7), per
+family: samples typed, allele detections, distinct alleles, expected
+heterozygosity and the most common allele.
+}
+\details{
+Allele frequencies (`freq`, default `settings$diversity_freq`):
+* `"detection"`: the number of samples in which the allele was detected
+  divided by the number of allele detections in that unit (each allele
+  counted once per sample; multiclonal samples contribute several
+  detections). He is corrected with N = allele detections.
+* `"mle"`: maximum-likelihood frequencies accounting for the complexity of
+  infection (`dcifer::calcAfreq`, as ASTER), with each sample's COI from
+  its allele counts across loci (`coi`, default `settings$diversity_coi`:
+  second-highest or highest). He is corrected with N = the sum of the COI
+  of the samples typed (number of genomes).
+At the locus level the families are pooled, with alleles of different
+families counted as different alleles; at the family level frequencies are
+within the family. He = N / (N - 1) * (1 - sum p^2). Alleles are defined as
+for ASTER ([bin_alleles()], `settings$aster_binning`).
 }

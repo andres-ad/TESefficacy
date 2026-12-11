@@ -24,6 +24,9 @@ default_settings <- function() {
     snap_step = 3, snap_window = 1.5,
     aster_binning = "pairwise", # alleles for ASTER and diversity: "pairwise" (bin never wider than the tolerance) or "chained"
     aster_coi = "second",       # ASTER COI: "second" (second-highest allele count) or "highest"
+    aster_freq = "mle",         # ASTER allele frequencies: "mle" (dcifer maximum likelihood, accounting for COI) or "detection"
+    diversity_freq = "detection", # marker diversity (Table S8, pies): "detection" or "mle"
+    diversity_coi = "second",   # marker diversity with "mle": COI rule ("second" or "highest")
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
     prob_threshold = 0.5,       # threshold to display probabilistic calls as R/NI
@@ -212,12 +215,13 @@ run_tes <- function(prep, run_malrebay = FALSE, run_aster = FALSE, verbose = FAL
 #' @param coi,binning override `settings$aster_coi` ("second" or "highest") and
 #'   `settings$aster_binning` ("pairwise" or "chained"), e.g. for a sensitivity analysis
 #' @export
-run_aster_prep <- function(prep, coi = NULL, binning = NULL) {
+run_aster_prep <- function(prep, coi = NULL, binning = NULL, freq = NULL) {
   s <- prep$settings
+  if (is.null(freq)) freq <- if (is.null(s$aster_freq)) "mle" else s$aster_freq
   if (is.null(coi)) coi <- if (is.null(s$aster_coi)) "second" else s$aster_coi
   if (is.null(binning)) binning <- if (is.null(s$aster_binning)) "pairwise" else s$aster_binning
   run_aster(prep$pairs, prep$geno, prep$who, prep$clin, prep$markers, s$group, s$pdet, s$aster_prior,
-            s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0, binning = binning, coi = coi)
+            s$aster_posterior, prep$match, s$aster_add_new, s$aster_min_d0, binning = binning, coi = coi, freq = freq)
 }
 
 #' Compute efficacy and tables for a prepared object (after classifiers ran)

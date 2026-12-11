@@ -2,6 +2,7 @@
 
 export(all_figures)
 export(allele_bin_summary)
+export(allele_freqs)
 export(allele_grid_check)
 export(allele_size_check)
 export(ampseq_sample_dictionary)

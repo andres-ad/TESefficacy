@@ -18,7 +18,8 @@ run_aster(
   add_new = c("auto", "always", "never"),
   min_d0 = 30,
   binning = c("pairwise", "chained"),
-  coi = c("second", "highest")
+  coi = c("second", "highest"),
+  freq = c("mle", "detection")
 )
 }
 \arguments{
@@ -31,6 +32,8 @@ list(prob = data.frame(id, p_rec, logA0, logA1, ppost_user, ppost_empB), params)
 Alleles are defined with [bin_alleles()] (`binning`). COI is the
 second-highest allele count across loci (`coi = "second"`,
 `dcifer::getCOI(lrank = 2)`) or the highest (`"highest"`, `lrank = 1`).
+Allele frequencies: maximum likelihood accounting for COI
+(`freq = "mle"`, `dcifer::calcAfreq`) or detection-based (`"detection"`).
 COI, allele frequencies and
 background relatedness are estimated from day 0 samples within each group
 (site, arm or pooled). When a group has fewer than `min_d0` day 0 samples

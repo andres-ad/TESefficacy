@@ -171,32 +171,62 @@ matching_markers <- function(markers, geno, matching = c("auto", "exact", "toler
   markers
 }
 
+# Grid offset of a set of sizes: the most common remainder modulo `step`
+# (ties: the remainder of the smallest size among the tied ones)
+.grid_offset <- function(x, step = 3) {
+  x <- x[!is.na(x)]
+  if (!length(x)) return(0)
+  r <- round(x %% step, 6) %% step
+  tb <- table(r)
+  top <- as.numeric(names(tb)[tb == max(tb)])
+  if (length(top) > 1) top <- r[which(r %in% top)[which.min(x[r %in% top])]]
+  top[1]
+}
+
+# Nearest size on the grid offset + k * step
+.grid_nearest <- function(x, offset, step = 3) offset + round((x - offset) / step) * step
+
 #' Fragment sizes off the allele grid
 #'
-#' Lab-binned capillary electrophoresis sizes lie on a grid of known alleles
-#' (here every `step` bp). Lists the sizes that are not on the grid, by
-#' sample, marker (allelic family) and size, with the nearest grid allele and
-#' whether it is within `within` bp (the binning window of GeneMapper/Peak
+#' Lab-binned capillary electrophoresis sizes lie on a grid of known alleles:
+#' the alleles of an allelic family are separated by multiples of the repeat
+#' unit (`step`, 3 bp), but the grid need not start at a multiple of 3. The
+#' offset of each family's grid is estimated as the most common remainder of
+#' its sizes modulo `step` (`offset`). Lists the sizes off their family's grid,
+#' by sample, marker (allelic family) and size, with the nearest grid allele
+#' and whether it is within `within` bp (the binning window of GeneMapper/Peak
 #' Scanner), so they can be checked against the raw export.
-#' @return data frame: id, day, marker, locus, size, nearest, distance, within_window
+#' @param by "marker" (one grid per allelic family, default) or "locus"
+#' @return data frame: id, day, marker, locus, size, offset, nearest, distance,
+#'   within_window; attribute `offsets` (grid offset and share of sizes on the grid per family)
 #' @export
-allele_grid_check <- function(geno, markers = geno$markers, step = 3, within = 1.5) {
+allele_grid_check <- function(geno, markers = geno$markers, step = 3, within = 1.5, by = c("marker", "locus")) {
+  by <- match.arg(by)
   al <- geno$alleles
   frag <- markers$marker[markers$binning_method != "exact"]
   x <- al[al$marker %in% frag & !is.na(al$size), , drop = FALSE]
-  near <- round(x$size / step) * step
+  g <- x[[by]]
+  offs <- vapply(split(x$size, g), .grid_offset, numeric(1), step = step)
+  off_x <- unname(offs[g])
+  near <- .grid_nearest(x$size, off_x, step)
   off <- abs(x$size - near) > 1e-9
-  out <- data.frame(id = x$id, day = x$day, marker = x$marker, locus = x$locus, size = x$size,
+  out <- data.frame(id = x$id, day = x$day, marker = x$marker, locus = x$locus, size = x$size, offset = off_x,
                     nearest = near, distance = x$size - near, stringsAsFactors = FALSE)[off, , drop = FALSE]
   out$within_window <- abs(out$distance) <= within + 1e-9
   rownames(out) <- NULL
-  out[order(out$marker, out$size, out$id), ]
+  out <- out[order(out$marker, out$size, out$id), ]
+  attr(out, "offsets") <- data.frame(group = names(offs), offset = unname(offs),
+                                     n = as.vector(table(g)[names(offs)]),
+                                     on_grid = vapply(names(offs), function(k) mean(!off[g == k]), numeric(1)),
+                                     stringsAsFactors = FALSE, row.names = NULL)
+  out
 }
 
 #' Snap off-grid fragment sizes to the nearest known allele
 #'
-#' Sizes within `within` bp of a grid allele (every `step` bp) are set to that
-#' allele; sizes farther away are kept. Use after checking the sizes listed by
+#' Sizes within `within` bp of an allele of their family's grid (alleles every
+#' `step` bp from the family's offset, see [allele_grid_check()]) are set to
+#' that allele; sizes farther away are kept. Use after checking the sizes listed by
 #' [allele_grid_check()] against the raw fragment-analysis export.
 #' @param markers markers to snap (default: all fragment-size markers)
 #' @return `geno` with corrected sizes (attribute `snapped`: the changes)
@@ -241,7 +271,8 @@ allele_bin_summary <- function(geno, markers = geno$markers, step = 3) {
     w <- function(b) { y <- b[b$marker == m, ]; c(nrow(y), if (nrow(y)) max(y$width) else NA) }
     data.frame(marker = m, locus = frag$locus[frag$marker == m], tolerance_bp = frag$tolerance_bp[frag$marker == m],
                n_fragments = length(x), n_distinct = length(unique(x)),
-               n_off_grid = sum(abs(x - round(x / step) * step) > 1e-9),
+               grid_offset = .grid_offset(x, step),
+               n_off_grid = sum(abs(x - .grid_nearest(x, .grid_offset(x, step), step)) > 1e-9),
                bins_exact = w(b0)[1], bins_pairwise = w(bp)[1], widest_pairwise = w(bp)[2],
                bins_chained = w(bc)[1], widest_chained = w(bc)[2], stringsAsFactors = FALSE)
   }))

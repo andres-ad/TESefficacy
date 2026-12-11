@@ -4,7 +4,7 @@
 \alias{run_aster_prep}
 \title{Run ASTER with the settings of a prepared object}
 \usage{
-run_aster_prep(prep, coi = NULL, binning = NULL)
+run_aster_prep(prep, coi = NULL, binning = NULL, freq = NULL)
 }
 \arguments{
 \item{coi, binning}{override `settings$aster_coi` ("second" or "highest") and

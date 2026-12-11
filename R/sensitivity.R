@@ -41,6 +41,7 @@ sensitivity_analyses <- function(res, ids = NULL, lloq = res$settings$conc_lloq,
   if (!is.null(res$geno) && !is.null(res$geno$alleles)) {
     out$size_check <- allele_size_check(res$geno, res$markers)
     out$off_grid <- allele_grid_check(res$geno, res$markers)
+    out$grid_offsets <- attr(out$off_grid, "offsets")
     out$snapped <- attr(res$geno, "snapped")
     out$allele_bins <- allele_bin_summary(res$geno, res$markers)
     out$matching <- tryCatch(matching_sensitivity(res, ids = ids), error = function(e) NULL)
@@ -70,7 +71,7 @@ matching_efficacy_wide <- function(e) {
 export_sensitivity <- function(sens, file) {
   sh <- list()
   add <- function(name, x) if (!is.null(x) && is.data.frame(x) && nrow(x)) sh[[name]] <<- x
-  add("size_check", sens$size_check); add("off_grid_sizes", sens$off_grid); add("snapped_sizes", sens$snapped)
+  add("size_check", sens$size_check); add("grid_offsets", sens$grid_offsets); add("off_grid_sizes", sens$off_grid); add("snapped_sizes", sens$snapped)
   add("allele_bins", sens$allele_bins)
   m <- sens$matching
   if (!is.null(m)) {

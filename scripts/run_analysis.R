@@ -37,7 +37,10 @@ settings$aster_posterior <- "empirical"
 settings$allele_matching <- "exact"       # sizes binned by the lab (GeneMapper/Peak Scanner, +/- 1.5 bp): identical sizes = same allele
 settings$snap_alleles    <- FALSE         # TRUE after checking the off-grid sizes: moves those within 1.5 bp to the known allele
 settings$aster_binning   <- "pairwise"
-settings$aster_coi       <- "second"      # second-highest allele count (sensitivity: "highest", below)
+settings$aster_coi       <- "second"        # ASTER COI: second-highest allele count ("highest" in the sensitivity analysis)
+settings$aster_freq      <- "mle"           # ASTER allele frequencies: dcifer maximum likelihood accounting for COI
+settings$diversity_freq  <- "detection"     # Table S8 / Figure S4: "detection" or "mle" (dcifer, as ASTER)
+settings$diversity_coi   <- "second"        # COI rule for diversity_freq = "mle"      # second-highest allele count (sensitivity: "highest", below)
 settings$conc_drug       <- "AL"
 settings$conc_name       <- "lumefantrine"
 settings$conc_threshold  <- 0.2           # µg/mL
@@ -55,9 +58,11 @@ prep <- prepare_tes(clin, geno, conc, settings = settings)
 table(prep$who$arm, prep$who$who_class)
 table(prep$pairs$arm, prep$pairs$status)
 
-# Binned or raw sizes, and sizes off the 3 bp allele grid (check these in the raw export)
+# Binned or raw sizes, and sizes off the 3 bp grid of their allelic family (check these in the raw export)
 allele_size_check(prep$geno, prep$markers)
-allele_grid_check(prep$geno, prep$markers)
+og <- allele_grid_check(prep$geno, prep$markers)
+attr(og, "offsets")                          # grid offset per family and share of sizes on it
+og
 
 # ---- MalReBay and ASTER ----------------------------------------------------------
 malrebay_available()

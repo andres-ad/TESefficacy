@@ -71,6 +71,27 @@ widest_bins <- function(alleles, markers, method = c("pairwise", "chained")) {
   do.call(rbind, lapply(split(bt, bt$marker), function(x) x[which.max(x$width), c("marker", "allele", "n_sizes", "min", "max", "width")]))
 }
 
+#' Allele frequencies from dcifer-formatted data
+#'
+#' * `"mle"`: maximum-likelihood frequencies accounting for the complexity of
+#'   infection (`dcifer::calcAfreq`, used by ASTER by default);
+#' * `"detection"`: the number of samples in which the allele was detected
+#'   divided by the allele detections at the locus.
+#' @param dsmp list of samples as returned by `dcifer::formatDat()`
+#' @param coi complexity of infection of each sample (used by `"mle"`)
+#' @return list of named frequency vectors, one per locus
+#' @export
+allele_freqs <- function(dsmp, coi, method = c("mle", "detection")) {
+  method <- match.arg(method)
+  if (method == "mle") return(dcifer::calcAfreq(dsmp, coi, tol = 1e-5))
+  loci <- names(dsmp[[1]])
+  stats::setNames(lapply(loci, function(l) {
+    cnt <- Reduce(`+`, lapply(dsmp, function(x) as.numeric(x[[l]])))
+    names(cnt) <- names(dsmp[[1]][[l]])
+    cnt / sum(cnt)
+  }), loci)
+}
+
 #' Default detection-probability settings (from the asterTES README)
 #' @export
 default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0.5, 0.2, 0.1, 0.05))
@@ -87,6 +108,8 @@ default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0
 #' Alleles are defined with [bin_alleles()] (`binning`). COI is the
 #' second-highest allele count across loci (`coi = "second"`,
 #' `dcifer::getCOI(lrank = 2)`) or the highest (`"highest"`, `lrank = 1`).
+#' Allele frequencies: maximum likelihood accounting for COI
+#' (`freq = "mle"`, `dcifer::calcAfreq`) or detection-based (`"detection"`).
 #' COI, allele frequencies and
 #' background relatedness are estimated from day 0 samples within each group
 #' (site, arm or pooled). When a group has fewer than `min_d0` day 0 samples
@@ -101,9 +124,9 @@ default_pdet <- function() list(breaks = c(0, 10, 1000, 10000, Inf), pmiss = c(0
 run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c("site", "arm", "pooled"),
                       pdet = default_pdet(), pprior = 0.5, posterior = c("empirical", "user"),
                       match = NULL, add_new = c("auto", "always", "never"), min_d0 = 30,
-                      binning = c("pairwise", "chained"), coi = c("second", "highest")) {
+                      binning = c("pairwise", "chained"), coi = c("second", "highest"), freq = c("mle", "detection")) {
   group <- match.arg(group); posterior <- match.arg(posterior); add_new <- match.arg(add_new)
-  binning <- match.arg(binning); coi_rule <- match.arg(coi)
+  binning <- match.arg(binning); coi_rule <- match.arg(coi); freq_method <- match.arg(freq)
   # clear new infections (independent of ASTER): every scored locus without a
   # shared allele, with at least two loci scored (one if the panel has one locus)
   clear_new <- character()
@@ -143,7 +166,7 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     use_new <- add_new == "always" || (add_new == "auto" && sum(is_d0) < min_d0)
     is_new <- if (use_new) sg$day > 0 & sg$id %in% clear_new else rep(FALSE, nrow(sg))
     is0 <- is_d0 | is_new
-    afreq <- dcifer::calcAfreq(dsmp[is0], coi[is0], tol = 1e-5)
+    afreq <- allele_freqs(dsmp[is0], coi[is0], freq_method)
     upd <- dcifer::matchAfreq(dsmp, afreq, minfreq = 1 / sum(coi) / 10)
     dsmp <- upd$dsmp; afreq <- upd$afreq
     # background relatedness (0 if it cannot be estimated, e.g. one locus or few samples)
@@ -159,7 +182,7 @@ run_aster <- function(pairs, geno, who, clin, markers = geno$markers, group = c(
     dens[is.na(dens)] <- micro[is.na(dens)]
     sg$pdet <- .pdet_from_density(dens, pdet)
     params[[g]] <- list(n_day0 = sum(is_d0), n_new_infections_added = sum(is_new), n_loci = nloc, rbg = rbg, rbg_estimated = rbg_estimated,
-                        mean_coi_day0 = mean(coi[is0]), coi_rule = coi_rule)
+                        mean_coi_day0 = mean(coi[is0]), coi_rule = coi_rule, freq_method = freq_method)
 
     # failure-rate prior per arm
     for (a in unique(who$arm[who$id %in% pp_g$id])) {
