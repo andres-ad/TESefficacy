@@ -205,8 +205,9 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
       if (!is.null(res$aster)) p(S("ASTER (asterTES): likelihood of the day 0 and recurrence genotypes under recrudescence and new infection, with complexity of infection (COI, ",
                                    "ASTER (asterTES): verosimilhança dos genótipos do dia 0 e da recorrência sob recrudescência e nova infecção, com complexidade da infecção (COI, "),
                                  if (identical(s$aster_coi, "highest")) S("highest", "maior") else S("second-highest", "segundo maior"),
-                                 S(" number of alleles across loci), allele frequencies and background relatedness estimated with dcifer ",
-                                   " número de alelos entre loci), frequências alélicas e parentesco de fundo estimados com dcifer "),
+                                 S(" number of alleles across loci), allele frequencies (", " número de alelos entre loci), frequências alélicas ("),
+                                 if (identical(s$aster_freq, "detection")) S("detection-based", "baseadas nas detecções") else S("maximum likelihood accounting for COI", "máxima verosimilhança tendo em conta a COI"),
+                                 S(") and background relatedness estimated with dcifer ", ") e parentesco de fundo estimados com dcifer "),
                                  grp, S(", an allele detection probability that depends on parasite density (qPCR, or microscopy when qPCR is missing) and a prior probability of recrudescence (",
                                         ", uma probabilidade de detecção dos alelos que depende da densidade parasitária (qPCR, ou microscopia na falta de qPCR) e uma probabilidade a priori de recrudescência ("),
                                  if (identical(s$aster_posterior, "empirical")) S("updated per study arm by empirical Bayes", "actualizada por braço do estudo por Bayes empírico") else S("fixed", "fixa"),
@@ -406,11 +407,11 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
     h1(S("Diversity of the genotyping markers", "Diversidade dos marcadores de genotipagem"))
     tbl(res$tables$t12)
     dv <- marker_diversity(res)
-    nc <- if (is.null(dv)) 3 else length(unique(dv$site)); nr <- if (is.null(dv)) 3 else length(unique(dv$locus))
-    fig(plot_allele_pies(res), max(6, 2.3 * nc + 1), 2.3 * nr + 1,
-        S("Allele frequencies of the genotyping markers in day 0 samples, by site", "Frequências alélicas dos marcadores de genotipagem nas amostras do dia 0, por local"),
-        S("One pie per marker and site; slices are alleles, sized by their frequency (share of allele detections). msp1 and msp2: one colour per allelic family, darker for larger fragments; other markers: colours by fragment size. n: day 0 samples typed.",
-          "Um gráfico por marcador e local; as fatias são alelos, com tamanho proporcional à sua frequência (proporção das detecções de alelos). msp1 e msp2: uma cor por família alélica, mais escura para fragmentos maiores; outros marcadores: cores por tamanho do fragmento. n: amostras do dia 0 tipadas."),
+    wh <- if (is.null(dv)) c(6, 6) else .pies_size(dv)
+    fig(plot_allele_pies(res), wh[1], wh[2],
+        S("Allele frequencies of the genotyping markers in day 0 samples, by site and allelic family", "Frequ\u00eancias al\u00e9licas dos marcadores de genotipagem nas amostras do dia 0, por local e fam\u00edlia al\u00e9lica"),
+        S("Rows: each marker and, for msp1 and msp2, each allelic family; columns: sites and all sites. Slices are alleles, sized by their frequency (estimated as in Table S8). msp1 and msp2: one colour per allelic family, darker for larger fragments, the same allele with the same colour in every pie; other markers: colours by fragment size. n: day 0 samples typed; He: expected heterozygosity corrected for sample size.",
+          "Linhas: cada marcador e, para msp1 e msp2, cada fam\u00edlia al\u00e9lica; colunas: locais e todos os locais. As fatias s\u00e3o alelos, com tamanho proporcional \u00e0 sua frequ\u00eancia (estimada como na Tabela S8). msp1 e msp2: uma cor por fam\u00edlia al\u00e9lica, mais escura para fragmentos maiores, o mesmo alelo com a mesma cor em todos os gr\u00e1ficos; outros marcadores: cores por tamanho do fragmento. n: amostras do dia 0 tipadas; He: heterozigosidade esperada corrigida para o tamanho da amostra."),
         id = "pies")
   }
 
@@ -471,11 +472,22 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
     r(S("ASTER: new infections added to allele frequencies", "ASTER: novas infec\u00e7\u00f5es acrescentadas \u00e0s frequ\u00eancias al\u00e9licas"),
       switch(s$aster_add_new, always = S("always", "sempre"), never = S("never", "nunca"),
              paste0(S("automatic (groups with fewer than ", "autom\u00e1tico (grupos com menos de "), s$aster_min_d0, S(" day 0 samples)", " amostras do dia 0)"))))
+    r(S("ASTER: allele frequencies", "ASTER: frequ\u00eancias al\u00e9licas"),
+      if (identical(s$aster_freq, "detection")) S("detection-based", "baseadas nas detec\u00e7\u00f5es") else S("maximum likelihood accounting for COI (dcifer)", "m\u00e1xima verosimilhan\u00e7a tendo em conta a COI (dcifer)"))
     r(S("ASTER: complexity of infection", "ASTER: complexidade da infec\u00e7\u00e3o"),
       if (identical(s$aster_coi, "highest")) S("highest allele count across loci", "maior n\u00famero de alelos entre loci") else S("second-highest allele count across loci", "segundo maior n\u00famero de alelos entre loci"))
     r(S("ASTER and diversity: allele bins", "ASTER e diversidade: agrupamento dos alelos"),
       if (identical(s$aster_binning, "chained")) S("chained", "encadeado") else S("pairwise (never wider than the tolerance)", "por pares (nunca mais largo do que a toler\u00e2ncia)"))
   } else r("ASTER", S("not run", "n\u00e3o executado"))
+  if (!is.null(res$malrebay)) r(S("MalReBay: allele frequencies and multiplicity of infection", "MalReBay: frequ\u00eancias al\u00e9licas e multiplicidade da infec\u00e7\u00e3o"),
+                                S("estimated within the model", "estimadas no modelo"))
+  if (!is.null(res$tables$t12)) {
+    df <- if (is.null(s$diversity_freq)) "detection" else s$diversity_freq
+    r(S("Marker diversity: allele frequencies", "Diversidade dos marcadores: frequ\u00eancias al\u00e9licas"),
+      if (df == "mle") paste0(S("maximum likelihood accounting for COI (dcifer); COI: ", "m\u00e1xima verosimilhan\u00e7a tendo em conta a COI (dcifer); COI: "),
+                              if (identical(s$diversity_coi, "highest")) S("highest allele count", "maior n\u00famero de alelos") else S("second-highest allele count", "segundo maior n\u00famero de alelos"))
+      else S("detection-based (detections of the allele / all allele detections)", "baseadas nas detec\u00e7\u00f5es (detec\u00e7\u00f5es do alelo / todas as detec\u00e7\u00f5es)"))
+  }
   l <- s$limits
   r(S("Plausibility: weight-for-age z-score (under 10 years)", "Plausibilidade: z-score peso-para-idade (menos de 10 anos)"), paste0(l$waz_min, S(" to ", " a "), l$waz_max))
   r(S("Plausibility: weight, 10 years or older (kg)", "Plausibilidade: peso, 10 anos ou mais (kg)"), paste0(l$weight_min_over10, S(" to ", " a "), l$weight_max_over10))

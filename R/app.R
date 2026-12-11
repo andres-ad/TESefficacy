@@ -135,7 +135,13 @@ app_ui <- function() {
             .num_in("aster_min_d0", .t("min_d0"), s$aster_min_d0, min = 0, step = 5)),
           bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
             .radio("aster_binning", .t("aster_binning"), c("bin_pairwise", "bin_chained"), c("pairwise", "chained")),
-            .radio("aster_coi", .t("aster_coi"), c("coi_second", "coi_highest"), c("second", "highest")))
+            .radio("aster_coi", .t("aster_coi"), c("coi_second", "coi_highest"), c("second", "highest"))),
+          .radio("aster_freq", .t("aster_freq"), c("freq_mle", "freq_detection"), c("mle", "detection"), inline = TRUE),
+          shiny::h6(.t("diversity")),
+          bslib::layout_columns(fill = FALSE, col_widths = c(6, 6),
+            .radio("diversity_freq", .t("diversity_freq"), c("freq_detection", "freq_mle"), c("detection", "mle")),
+            .radio("diversity_coi", .t("diversity_coi"), c("coi_second", "coi_highest"), c("second", "highest"))),
+          shiny::helpText(.t("malrebay_freq_note"))
         ),
         bslib::card(
           bslib::card_header(.t("tpl_conc")),
@@ -240,7 +246,7 @@ app_ui <- function() {
                          shiny::div(class = "d-flex gap-2",
                                     .dl("fig_pies_pdf", "PDF", class = "btn-sm"),
                                     .dl("fig_pies_png", "PNG", class = "btn-sm")),
-                         shiny::plotOutput("pies_plot", height = "650px"),
+                         shiny::plotOutput("pies_plot", height = "1100px"),
                          DT::DTOutput("div_table"))
       )
     ),
@@ -436,6 +442,9 @@ app_server <- function(input, output, session) {
     if (!is.null(input$allele_matching)) s$allele_matching <- input$allele_matching
     if (!is.null(input$aster_binning)) s$aster_binning <- input$aster_binning
     if (!is.null(input$aster_coi)) s$aster_coi <- input$aster_coi
+    if (!is.null(input$aster_freq)) s$aster_freq <- input$aster_freq
+    if (!is.null(input$diversity_freq)) s$diversity_freq <- input$diversity_freq
+    if (!is.null(input$diversity_coi)) s$diversity_coi <- input$diversity_coi
     if (!is.null(input$aster_min_d0) && !is.na(input$aster_min_d0)) s$aster_min_d0 <- input$aster_min_d0
     s$conc_drug <- input$conc_drug; s$conc_name <- input$conc_name; s$conc_unit <- input$conc_unit
     s$conc_threshold <- if (is.na(input$conc_thr)) NA else input$conc_thr
@@ -458,7 +467,7 @@ app_server <- function(input, output, session) {
     paste(deparse(list(p$pairs, markers(), settings()[c("group", "mcmc", "early_day", "snap_alleles")])), collapse = "") })
   ast_key <- shiny::reactive({ p <- prep(); shiny::req(p)
     paste(deparse(list(p$pairs, markers(), attr(p$match, "thresholds"), settings()[c("group", "pdet", "aster_prior", "aster_posterior", "early_day",
-                                                         "aster_add_new", "aster_min_d0", "allele_matching", "aster_binning", "aster_coi", "snap_alleles")])), collapse = "") })
+                                                         "aster_add_new", "aster_min_d0", "allele_matching", "aster_binning", "aster_coi", "aster_freq", "snap_alleles")])), collapse = "") })
   output$aster_params <- DT::renderDT({
     shiny::req(rv$ast$params)
     pr <- rv$ast$params
@@ -647,8 +656,7 @@ app_server <- function(input, output, session) {
   heat_p <- shiny::reactive({ p <- plot_method_heatmap(res()); shiny::req(p); p })
   heat_h <- shiny::reactive(max(4, 1.2 + 0.16 * nrow(res()$recurrences)))
   pies_p <- shiny::reactive({ p <- plot_allele_pies(res()); shiny::req(p); p })
-  pies_wh <- shiny::reactive({ dv <- marker_diversity(res()); shiny::req(dv)
-    c(max(6, 2.3 * length(unique(dv$site)) + 1), 2.3 * length(unique(dv$locus)) + 1) })
+  pies_wh <- shiny::reactive({ dv <- marker_diversity(res()); shiny::req(dv); .pies_size(dv) })
   output$heat_plot <- shiny::renderPlot(heat_p())
   output$pies_plot <- shiny::renderPlot(pies_p())
   output$fig_heat_pdf <- shiny::downloadHandler(filename = function() "TES_method_heatmap.pdf", content = function(file) save_figure(heat_p(), file, 7, heat_h(), "pdf"))

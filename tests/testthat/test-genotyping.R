@@ -39,9 +39,16 @@ test_that("diversity: sample-size corrected He and matching sensitivity", {
   prep <- prepare_tes(cl, ge, NULL, settings = st)
   dv <- marker_diversity(prep)
   fr <- attr(dv, "freq")
-  x <- fr[fr$site == dv$site[1] & fr$locus == dv$locus[1], ]
-  n <- dv$n_samples[1]
-  expect_equal(dv$he[1], n / (n - 1) * (1 - sum(x$freq^2)))
+  x <- fr[fr$site == dv$site[1] & fr$locus == dv$locus[1] & fr$family == dv$family[1], ]
+  N <- dv$n_detections[1]
+  expect_equal(N, sum(x$n))
+  expect_equal(dv$he[1], N / (N - 1) * (1 - sum(x$freq^2)))
+  expect_true(all(dv$he <= 1, na.rm = TRUE))
+  expect_true("All sites" %in% dv$site)
+  expect_true(all(c("K1", "MAD20", "FC27") %in% dv$family))
+  # family frequencies sum to 1 within each unit
+  sm <- aggregate(freq ~ site + locus + family, fr, sum)
+  expect_true(all(abs(sm$freq - 1) < 1e-9))
   ms <- matching_sensitivity(prep)
   expect_true(all(c("loci", "pairs", "efficacy") %in% names(ms)))
   expect_true(all(c("who_2of3_exact", "who_2of3_tolerance", "who_3of3_one_bin_msp") %in% ms$efficacy$method))
@@ -110,4 +117,27 @@ test_that("allele grid offset is estimated per allelic family", {
   expect_equal(off$offset[off$group == "FC27"], 0)
   sn <- snap_alleles(g)
   expect_equal(nrow(allele_grid_check(sn)), 0)
+})
+
+test_that("diversity and ASTER frequency settings", {
+  skip_if_not(requireNamespace("dcifer", quietly = TRUE))
+  s <- simulate_tes(60, seed = 2)
+  cl <- clinical_from_df(s$clinical); ge <- genotypes_from_df(s$genotypes, clinical_ids = cl$data$id)
+  st <- default_settings(); st$n_draws <- 20; st$diversity_freq <- "mle"
+  prep <- prepare_tes(cl, ge, NULL, settings = st)
+  dv <- marker_diversity(prep)
+  expect_equal(attr(dv, "freq_method"), "mle")
+  fr <- attr(dv, "freq")
+  sm <- aggregate(freq ~ site + locus + family, fr, sum)
+  expect_true(all(abs(sm$freq - 1) < 1e-6))
+  expect_true(all(dv$he <= 1, na.rm = TRUE))
+  dv2 <- marker_diversity(prep, freq = "detection")
+  expect_false(isTRUE(all.equal(dv$he, dv2$he)))
+  # detection frequencies from dcifer-formatted data
+  d <- dcifer::formatDat(data.frame(s = c("a", "a", "b"), l = "x", a = c("1", "2", "1")), svar = "s", lvar = "l", avar = "a")
+  f <- allele_freqs(d, c(2, 1), "detection")
+  expect_equal(unname(f$x[c("1", "2")]), c(2, 1) / 3)
+  skip_if_not(aster_available())
+  a <- run_aster_prep(prep, freq = "detection")
+  expect_equal(a$params[[1]]$freq_method, "detection")
 })
