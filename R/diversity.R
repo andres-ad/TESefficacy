@@ -152,7 +152,9 @@ plot_allele_pies <- function(res) {
     ggplot2::geom_text(data = n_lab, ggplot2::aes(x = 1.75, y = 0, label = paste0("n = ", n_samples, "; ", n_alleles, " alleles; He ", .f(he, 2))),
                        inherit.aes = FALSE, size = 2.3, vjust = 0) +
     ggplot2::labs(title = "Allele frequencies of the genotyping markers in day 0 samples", x = NULL, y = NULL,
-                  caption = "msp1 and msp2: one colour per allelic family, darker for larger fragments; other markers: colours by fragment size.") +
+                  caption = paste0("Allele frequencies: ",
+                                   if (identical(attr(dv, "freq_method"), "mle")) paste0("maximum likelihood accounting for COI (", if (identical(attr(dv, "coi"), "highest")) "highest" else "second-highest", " allele count)") else "detection-based",
+                                   ". msp1 and msp2: one colour per allelic family, darker for larger fragments; other markers: colours by fragment size.")) +
     ggplot2::theme_void(base_size = 10) +
     ggplot2::theme(strip.text = ggplot2::element_text(face = "bold"), strip.text.y.left = ggplot2::element_text(angle = 0),
                    plot.title = ggplot2::element_text(face = "bold", size = 11), plot.caption = ggplot2::element_text(size = 8, hjust = 0),
