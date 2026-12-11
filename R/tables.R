@@ -122,7 +122,9 @@ arm_order <- function(who, drugs = default_drugs()) {
     "Artemisinin dose: mg of the artemisinin component per kg per day, estimated from day 0 weight and the protocol weight bands (assumes protocol dosing).")
   mode <- if (is.null(st$t2_tests)) "columns" else st$t2_tests
   if (mode != "none") {
-    pt <- baseline_tests(prep, vars)
+    cmp <- if (is.null(st$t2_compare)) c("sites", "arms") else st$t2_compare
+    adj <- if (is.null(st$p_adjust)) "none" else st$p_adjust
+    pt <- if (length(cmp)) baseline_tests(prep, vars, compare = cmp, adjust = adj) else NULL
     if (!is.null(pt)) {
       key <- function(g, r) paste(g, r, sep = "\r")
       cols <- setdiff(names(pt), c("group", "row"))
@@ -131,8 +133,9 @@ arm_order <- function(who, drugs = default_drugs()) {
       } else {
         fn <- c(fn, vapply(seq_len(nrow(pt)), function(i) paste0(pt$row[i], ": ", paste(paste0(cols, " ", pt[i, cols]), collapse = "; ")), ""))
       }
-      fn <- c(fn, paste0("p-values: between sites (all arms of a site together) and between the arms of each site; ",
-                         "Kruskal-Wallis (more than two groups) or Wilcoxon rank-sum (two groups) tests for continuous variables, Fisher's exact test for sex."))
+      fn <- c(fn, paste0("p-values: ", paste(c(if ("sites" %in% cmp) "between sites (all arms of a site together)", if ("arms" %in% cmp) "between the arms of each site"), collapse = " and "), "; ",
+                         "Kruskal-Wallis (more than two groups) or Wilcoxon rank-sum (two groups) tests for continuous variables, Fisher's exact test for sex."),
+              .p_adjust_note(adj, attr(pt, "n_tests")))
     }
   }
   if (!is.null(si)) fn <- c(fn, attr(si, "footnote"))
@@ -143,10 +146,16 @@ arm_order <- function(who, drugs = default_drugs()) {
 #'
 #' Continuous variables: Kruskal-Wallis (more than two groups) or Wilcoxon
 #' rank-sum (two groups); sex: Fisher's exact test.
+#' @param compare comparisons: "sites" (all arms of a site together) and/or
+#'   "arms" (between the arms of each site)
+#' @param adjust multiple-testing correction across all the tests returned:
+#'   "none", "holm", "BH" (Benjamini-Hochberg) or "bonferroni" (`stats::p.adjust`)
 #' @return data frame: group, row (as in Table 2), then one column of
-#'   formatted p-values per comparison ("p, sites"; "p, arms: <site>")
+#'   formatted (adjusted) p-values per comparison ("p, sites"; "p, arms:
+#'   <site>"); attributes `raw` (unadjusted p-values) and `n_tests`
 #' @export
-baseline_tests <- function(prep, vars = NULL) {
+baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adjust = c("none", "holm", "BH", "bonferroni")) {
+  adjust <- match.arg(adjust)
   w <- prep$who; b <- prep$base
   if (is.null(vars)) vars <- c("Age (years)" = "age_years", "Weight (kg)" = "weight_clean", "Weight-for-age z-score" = "waz_clean",
                                "Artemisinin dose (mg/kg/day)" = "art_mgkg_day", "Parasitaemia (parasites/\u00b5L)" = "parasitemia_d0",
@@ -164,19 +173,33 @@ baseline_tests <- function(prep, vars = NULL) {
     tryCatch(stats::fisher.test(tb, simulate.p.value = nrow(tb) > 2 && sum(tb) > 300, B = 1e5)$p.value, error = function(e) NA_real_)
   }
   comps <- list()
-  if (length(unique(b$site)) > 1) comps[["p, sites"]] <- b$site
-  for (si in sort(unique(b$site))) {
+  if ("sites" %in% compare && length(unique(b$site)) > 1) comps[["p, sites"]] <- b$site
+  if ("arms" %in% compare) for (si in sort(unique(b$site))) {
     if (length(unique(b$arm[b$site %in% si])) > 1) comps[[paste0("p, arms: ", si)]] <- ifelse(b$site %in% si, b$arm, NA)
   }
   if (!length(comps)) return(NULL)
   rows <- rbind(data.frame(group = "Summary", row = "Female, n/N (%)", var = "sex", stringsAsFactors = FALSE),
                 data.frame(group = "Median (IQR)", row = names(vars), var = unname(vars), stringsAsFactors = FALSE))
-  out <- rows[, c("group", "row")]
+  raw <- rows[, c("group", "row")]
   for (k in names(comps)) {
     g <- comps[[k]]
-    out[[k]] <- vapply(rows$var, function(v) .fp(if (v == "sex") test_sex(b$sex, g) else if (v %in% names(b)) test_cont(b[[v]], g) else NA), "")
+    raw[[k]] <- vapply(rows$var, function(v) if (v == "sex") test_sex(b$sex, g) else if (v %in% names(b)) test_cont(b[[v]], g) else NA_real_, numeric(1))
   }
+  # correction over every test of the table
+  m <- as.matrix(raw[, names(comps), drop = FALSE])
+  ok <- !is.na(m)
+  adj_m <- m; adj_m[ok] <- stats::p.adjust(m[ok], adjust)
+  out <- raw[, c("group", "row")]
+  for (k in names(comps)) out[[k]] <- vapply(adj_m[, k], .fp, "")
+  attr(out, "raw") <- raw; attr(out, "n_tests") <- sum(ok); attr(out, "adjust") <- adjust
   out
+}
+
+# Footnote sentence on the multiple-testing correction
+.p_adjust_note <- function(adjust, n = NULL, family = "of this table") {
+  if (is.null(adjust) || adjust == "none") return("p-values are not adjusted for multiple testing.")
+  m <- c(holm = "Holm", BH = "Benjamini-Hochberg", bonferroni = "Bonferroni")[[adjust]]
+  paste0("p-values adjusted for multiple testing with the ", m, " method across the ", if (!is.null(n)) paste0(n, " "), "tests ", family, ".")
 }
 
 # Optional rows of Table 2 from the site information (one named list element per row)

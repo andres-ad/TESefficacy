@@ -14,6 +14,9 @@ default_settings <- function() {
     t1_rows = c("LFU", "WTH", "VIO", "SPP"),  # Table 1: exclusion rows shown
     t1_group = character(),     # Table 1: exclusion codes added up in one "Withdrawn" row (e.g. c("WTH", "VIO", "SPP"))
     t2_tests = "columns",       # Table 2: p-values between sites and between arms of a site: "columns", "footnote" or "none"
+    t2_compare = c("sites", "arms"), # Table 2 comparisons: "sites" (all arms of a site together) and/or "arms" (within each site)
+    p_adjust = "none",          # Table 2: multiple-testing correction across its tests: "none", "holm", "BH", "bonferroni"
+    conc_outcome_adjust = "BH", # Table 10g / Figure 2: correction of the comparisons within each site
     site_info = NULL,           # Table 2: optional site rows (read_site_info(): transmission stratum, incidence, age eligibility)
     t3_days = c(2, 3),          # Table 3: days reported
     t4_ind_reasons = FALSE,     # Table 4: break down indeterminate recurrences by reason

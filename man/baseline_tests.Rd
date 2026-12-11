@@ -4,11 +4,24 @@
 \alias{baseline_tests}
 \title{Tests of baseline characteristics between sites and between arms within each site}
 \usage{
-baseline_tests(prep, vars = NULL)
+baseline_tests(
+  prep,
+  vars = NULL,
+  compare = c("sites", "arms"),
+  adjust = c("none", "holm", "BH", "bonferroni")
+)
+}
+\arguments{
+\item{compare}{comparisons: "sites" (all arms of a site together) and/or
+"arms" (between the arms of each site)}
+
+\item{adjust}{multiple-testing correction across all the tests returned:
+"none", "holm", "BH" (Benjamini-Hochberg) or "bonferroni" (`stats::p.adjust`)}
 }
 \value{
 data frame: group, row (as in Table 2), then one column of
-  formatted p-values per comparison ("p, sites"; "p, arms: <site>")
+  formatted (adjusted) p-values per comparison ("p, sites"; "p, arms:
+  <site>"); attributes `raw` (unadjusted p-values) and `n_tests`
 }
 \description{
 Continuous variables: Kruskal-Wallis (more than two groups) or Wilcoxon

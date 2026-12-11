@@ -58,3 +58,22 @@ test_that("italics split", {
   sp <- TESefficacy:::.split_ital("Alleles of msp1 and msp2, n/N, p-values; Np no")
   expect_equal(sp$txt[sp$ital], c("msp1", "msp2", "n", "N", "p"))
 })
+
+test_that("Table 2: comparisons to show and multiple-testing correction", {
+  r <- .sim_res_b()
+  raw <- attr(baseline_tests(r), "raw")
+  bh <- baseline_tests(r, adjust = "holm")
+  m <- as.matrix(raw[, -(1:2)]); ok <- !is.na(m)
+  expect_equal(attr(bh, "n_tests"), sum(ok))
+  adj <- m; adj[ok] <- p.adjust(m[ok], "holm")
+  expect_equal(bh[["p, sites"]], vapply(adj[, "p, sites"], TESefficacy:::.fp, ""))
+  only_sites <- baseline_tests(r, compare = "sites")
+  expect_equal(setdiff(names(only_sites), c("group", "row")), "p, sites")
+  r2 <- .sim_res_b(t2_compare = "arms", p_adjust = "BH")
+  expect_false("p, sites" %in% names(r2$tables$t2$data))
+  expect_true(any(grepl("Benjamini-Hochberg", r2$tables$t2$footnote)))
+  # Table 10g correction follows the setting
+  r3 <- .sim_res_b(conc_outcome_adjust = "none")
+  ct <- conc_outcome_tests(r3)
+  expect_equal(ct$tests$p_adj, ct$tests$p)
+})
