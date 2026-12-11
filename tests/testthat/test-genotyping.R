@@ -67,3 +67,30 @@ test_that("diversity: sample-size corrected He and matching sensitivity", {
   expect_equal(a2$params[[1]]$coi_rule, "highest")
   expect_true(all(a2$prob$p_rec >= 0 & a2$prob$p_rec <= 1))
 })
+
+test_that("sensitivity bundle, Excel export, snapping in prepare_tes, Sites template", {
+  s <- simulate_tes(60, seed = 2)
+  cl <- clinical_from_df(s$clinical); ge <- genotypes_from_df(s$genotypes, clinical_ids = cl$data$id)
+  co <- concentration_from_df(s$concentration, cl$data$id)
+  st <- default_settings(); st$n_draws <- 20; st$conc_lloq <- 0.0391; st$conc_blq <- "none"
+  r <- finalize_tes(prepare_tes(cl, ge, co, settings = st))
+  x <- sensitivity_analyses(r)
+  expect_true(all(c("size_check", "allele_bins", "matching", "blq_checks", "blq") %in% names(x)))
+  f <- tempfile(fileext = ".xlsx"); export_sensitivity(x, f)
+  expect_true(all(c("matching_efficacy", "blq_firth") %in% openxlsx::getSheetNames(f)))
+  expect_true(is.data.frame(matching_efficacy_wide(x$matching$efficacy)))
+  # main analysis unchanged by giving the LLOQ when values are kept as reported
+  st2 <- st; st2$conc_lloq <- NA
+  r2 <- finalize_tes(prepare_tes(cl, ge, co, settings = st2))
+  expect_equal(conc_failure_models(r)$or, conc_failure_models(r2)$or)
+  # snapping
+  ge2 <- ge; ge2$alleles$size[1] <- ge2$alleles$size[1] + 1
+  st3 <- st; st3$snap_alleles <- TRUE
+  p3 <- prepare_tes(cl, ge2, NULL, settings = st3)
+  expect_true(any(grepl("moved to it", p3$issues$message)))
+  expect_true(nrow(attr(p3$geno, "snapped")) >= 1)
+  # Sites sheet in the clinical template
+  ft <- tempfile(fileext = ".xlsx"); write_template("clinical", ft, "en")
+  expect_true("Sites" %in% readxl::excel_sheets(ft))
+  expect_true(all(c("site", "transmission_stratum", "age_eligibility") %in% names(read_site_info(ft))))
+})

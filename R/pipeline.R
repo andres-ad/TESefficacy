@@ -20,6 +20,8 @@ default_settings <- function() {
     secondary_outcome = FALSE,  # efficacy against clinical failure (ETF + LCF; Table 7)
     group = "site",             # allele frequencies: "site", "arm" or "pooled"
     allele_matching = "auto",   # match counting: "auto" (exact when sizes are binned), "exact" or "tolerance"
+    snap_alleles = FALSE,       # move sizes within snap_window bp of the snap_step grid to the known allele (all methods)
+    snap_step = 3, snap_window = 1.5,
     aster_binning = "pairwise", # alleles for ASTER and diversity: "pairwise" (bin never wider than the tolerance) or "chained"
     aster_coi = "second",       # ASTER COI: "second" (second-highest allele count) or "highest"
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
@@ -64,6 +66,16 @@ prepare_tes <- function(clin_res, geno_res = NULL, conc_res = NULL, drugs = defa
   issues <- rbind(issues, outlier_issues(base, settings$limits, clin_res$lang))
   geno <- if (!is.null(geno_res) && !is.null(geno_res$samples)) geno_res else NULL
   if (is.null(markers)) markers <- if (!is.null(geno$markers)) geno$markers else default_markers()
+  # optional: sizes off the allele grid moved to the nearest known allele (within the binning window)
+  if (!is.null(geno) && isTRUE(settings$snap_alleles)) {
+    geno$markers <- markers
+    geno <- snap_alleles(geno, step = if (is.null(settings$snap_step)) 3 else settings$snap_step,
+                         within = if (is.null(settings$snap_window)) 1.5 else settings$snap_window)
+    sn <- attr(geno, "snapped")
+    if (!is.null(sn) && nrow(sn))
+      issues <- .add_issue(issues, "info", "genotypes", message = .msg("geno_snapped", clin_res$lang, nrow(sn),
+                           paste(utils::head(paste0(sn$id, " d", sn$day, " ", sn$marker, " ", sn$size, "\u2192", sn$nearest), 12), collapse = "; ")))
+  }
   markers <- matching_markers(markers, geno, if (is.null(settings$allele_matching)) "auto" else settings$allele_matching)
   ck <- attr(markers, "check")
   if (!is.null(ck)) for (i in seq_len(nrow(ck))) {

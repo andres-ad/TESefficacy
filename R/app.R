@@ -81,7 +81,14 @@ app_ui <- function() {
             .radio("ind", .t("ind"), c("ind_excl", "ind_cens"), c("exclude", "censor")),
             shiny::selectInput("primary_method", .t("primary_method"), c("WHO 2/3" = "who_2of3", "WHO 3/3" = "who_3of3")),
             .num_in("prob_threshold", .t("prob_threshold"), s$prob_threshold, min = 0, max = 1, step = 0.05),
-            .num_in("n_draws", .t("n_draws"), s$n_draws, min = 100, step = 100)
+            .num_in("n_draws", .t("n_draws"), s$n_draws, min = 100, step = 100),
+            shiny::checkboxInput("secondary_outcome", .t("secondary_outcome"), isTRUE(s$secondary_outcome))
+          ),
+          bslib::card(
+            bslib::card_header(.t("table_opts")),
+            .radio("t2_tests", .t("t2_tests"), c("t2_columns", "t2_footnote", "t2_none"), c("columns", "footnote", "none"), inline = TRUE),
+            shiny::checkboxInput("t4_ind_reasons", .t("t4_ind_reasons"), isTRUE(s$t4_ind_reasons)),
+            shiny::uiOutput("sites_info")
           ),
           bslib::card(
             bslib::card_header(.t("plaus")),
@@ -104,6 +111,7 @@ app_ui <- function() {
             .num_in("tol_msp", "msp1/msp2/glurp (bp)", 2, min = 0, step = 1),
             .num_in("tol_micro", .t("tol_micro"), 3, min = 0, step = 1)),
           .radio("allele_matching", .t("allele_matching"), c("match_auto", "match_exact", "match_tol"), c("auto", "exact", "tolerance")),
+          shiny::checkboxInput("snap_alleles", .t("snap_alleles"), isTRUE(s$snap_alleles)),
           shiny::div(DT::DTOutput("markers_tab")),
           shiny::h6(.t("many_loci")),
           bslib::layout_columns(fill = FALSE, col_widths = c(4, 4, 4),
@@ -138,6 +146,11 @@ app_ui <- function() {
             shiny::textInput("conc_unit", .t("unit"), s$conc_unit),
             .num_in("conc_thr", .t("conc_thr"), s$conc_threshold, step = 0.05),
             .num_in("conc_lloq", .t("conc_lloq"), NA, step = 0.001)),
+          .radio("conc_blq", .t("conc_blq"), c("blq_auto", "blq_none", "blq_impute", "blq_exclude"), c("auto", "none", "impute", "exclude")),
+          shiny::h6(.t("firth_adjust")),
+          .radio("adj_unc", .t("firth_unc"), c("adj_full", "adj_single", "adj_none"), c("full", "single", "none"), selected = s$conc_adjust[["unc"]], inline = TRUE),
+          .radio("adj_cor", .t("firth_cor"), c("adj_full", "adj_single", "adj_none"), c("full", "single", "none"), selected = s$conc_adjust[["cor"]], inline = TRUE),
+          .radio("adj_new", .t("firth_new"), c("adj_full", "adj_single", "adj_none"), c("full", "single", "none"), selected = s$conc_adjust[["new"]], inline = TRUE),
           shiny::checkboxGroupInput("conc_covs", .t("conc_covs"),
                                     choiceNames = lapply(c("cov_dose", "cov_waz", "cov_age", "cov_sex"), .t),
                                     choiceValues = c("dose", "waz", "age", "sex"),
@@ -217,7 +230,50 @@ app_ui <- function() {
                          shiny::div(class = "d-flex gap-2", shiny::h6(.t("fail_vs_conc")),
                                     .dl("fig_cf_pdf", "PDF", class = "btn-sm"),
                                     .dl("fig_cf_png", "PNG", class = "btn-sm")),
-                         shiny::plotOutput("cf_plot", height = "320px"))
+                         shiny::plotOutput("cf_plot", height = "320px")),
+        bslib::nav_panel(.t("method_heatmap"),
+                         shiny::div(class = "d-flex gap-2",
+                                    .dl("fig_heat_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_heat_png", "PNG", class = "btn-sm")),
+                         shiny::plotOutput("heat_plot", height = "750px")),
+        bslib::nav_panel(.t("diversity"),
+                         shiny::div(class = "d-flex gap-2",
+                                    .dl("fig_pies_pdf", "PDF", class = "btn-sm"),
+                                    .dl("fig_pies_png", "PNG", class = "btn-sm")),
+                         shiny::plotOutput("pies_plot", height = "650px"),
+                         DT::DTOutput("div_table"))
+      )
+    ),
+    # ---------------------------------------------------------------- Sensitivity
+    bslib::nav_panel(
+      .t("nav_sens"), value = "sensitivity",
+      shiny::div(class = "d-flex gap-3 align-items-end flex-wrap",
+                 shiny::helpText(class = "mb-3", .t("sens_help")),
+                 .dl("dl_sens", "dl_sens", class = "btn-primary mb-3")),
+      bslib::navset_card_tab(
+        bslib::nav_panel(.t("sens_matching"),
+                         shiny::textInput("sens_ids", .t("sens_ids"), "", width = "60%"),
+                         shiny::h6(.t("sens_tol")), DT::DTOutput("sens_tol"),
+                         shiny::h6(.t("sens_detail")), DT::DTOutput("sens_detail"),
+                         shiny::h6(.t("sens_pairs")), DT::DTOutput("sens_pairs"),
+                         shiny::h6(.t("sens_loci")), DT::DTOutput("sens_loci"),
+                         shiny::h6(.t("sens_eff")), DT::DTOutput("sens_eff")),
+        bslib::nav_panel(.t("sens_sizes"),
+                         shiny::h6(.t("sens_size_check")), DT::DTOutput("sens_size_check"),
+                         shiny::h6(.t("sens_bins")), DT::DTOutput("sens_bins"),
+                         shiny::h6(.t("sens_off_grid")), DT::DTOutput("sens_off_grid")),
+        bslib::nav_panel("ASTER",
+                         shiny::helpText(.t("sens_aster_help")),
+                         shiny::actionButton("run_ast_sens", .t("run_aster_sens"), class = "btn-primary mb-2", width = "fit-content"),
+                         shiny::uiOutput("sens_aster_status"),
+                         shiny::h6(.t("sens_aster_old")), DT::DTOutput("sens_aster_old_eff"), DT::DTOutput("sens_aster_old_rec"),
+                         shiny::h6(.t("sens_aster_coi")), DT::DTOutput("sens_aster_coi_eff"), DT::DTOutput("sens_aster_coi_rec")),
+        bslib::nav_panel(.t("sens_conc"),
+                         shiny::uiOutput("sens_lloq_note"),
+                         shiny::h6(.t("sens_blq_checks")), DT::DTOutput("sens_blq_sum"), DT::DTOutput("sens_blq_values"),
+                         shiny::h6(.t("sens_blq_firth")), DT::DTOutput("sens_blq_firth"),
+                         shiny::h6(.t("sens_blq_tests")), DT::DTOutput("sens_blq_tests"),
+                         shiny::h6(.t("sens_blq_gmr")), DT::DTOutput("sens_blq_gmr"))
       )
     ),
     # ---------------------------------------------------------------- Download
@@ -229,7 +285,7 @@ app_ui <- function() {
         shiny::div(class = "d-flex flex-wrap gap-2",
                    .dl("dl_html", "dl_html"), .dl("dl_docx", "dl_docx"), .dl("dl_xlsx", "dl_xlsx"),
                    .dl("dl_figs", "dl_figs"), .dl("dl_tables_docx", "dl_tables_docx"),
-                   .dl("dl_patients", "dl_patients"), .dl("dl_rds", "dl_rds")),
+                   .dl("dl_patients", "dl_patients"), .dl("dl_sens2", "dl_sens"), .dl("dl_rds", "dl_rds")),
         shiny::helpText(.t("rds_help"))
       ),
       bslib::card(
@@ -250,7 +306,7 @@ app_ui <- function() {
 app_server <- function(input, output, session) {
   rv <- shiny::reactiveValues(clin = NULL, geno = NULL, conc = NULL, drugs = default_drugs(),
                               bands = default_dosing_bands(), mr = NULL, mr_key = NULL,
-                              ast = NULL, ast_key = NULL, log = NULL)
+                              ast = NULL, ast_key = NULL, log = NULL, sites = NULL, ast_sens = NULL, ast_sens_key = NULL)
 
   # ---- interface language
   lang <- shiny::reactive(if (is.null(input$ui_lang) || !input$ui_lang %in% .ui_langs) "en" else input$ui_lang)
@@ -293,6 +349,9 @@ app_server <- function(input, output, session) {
     }, error = function(e) { shiny::showNotification(paste(U("read_fail"), conditionMessage(e)), type = "error", duration = NULL); NULL })
     if (is.null(res)) return()
     rv$clin <- res$cl; rv$geno <- res$ge; rv$conc <- res$lu
+    # optional Sites sheet of the clinical workbook (rows of Table 2)
+    rv$sites <- if (tolower(tools::file_ext(input$f_clin$name)) %in% c("xlsx", "xls"))
+      tryCatch(read_site_info(input$f_clin$datapath), error = function(e) NULL) else NULL
     shiny::updateSelectInput(session, "conc_drug", choices = rv$drugs$drug,
                              selected = intersect(input$conc_drug, rv$drugs$drug))
     rv$mr <- NULL; rv$ast <- NULL
@@ -305,7 +364,7 @@ app_server <- function(input, output, session) {
     rv$clin <- clinical_from_df(s$clinical, rv$drugs, file = "example")
     rv$geno <- genotypes_from_df(s$genotypes, default_markers(), rv$clin$data$id, file = "example")
     rv$conc <- concentration_from_df(s$concentration, rv$clin$data$id, file = "example")
-    rv$mr <- NULL; rv$ast <- NULL
+    rv$mr <- NULL; rv$ast <- NULL; rv$sites <- NULL
     shiny::showNotification(U("example_loaded"), type = "message")
   }
   shiny::observeEvent(input$load_example, load_example())
@@ -360,6 +419,10 @@ app_server <- function(input, output, session) {
       s[[paste0(k, "_pct")]] <- input[[k]]
     if (!is.null(input$output_lang)) s$output_lang <- input$output_lang
     s$n_draws <- input$n_draws; s$primary_method <- input$primary_method
+    s$secondary_outcome <- isTRUE(input$secondary_outcome)
+    s$snap_alleles <- isTRUE(input$snap_alleles)
+    if (!is.null(input$conc_blq)) s$conc_blq <- input$conc_blq
+    if (!is.null(input$adj_unc)) s$conc_adjust <- c(unc = input$adj_unc, cor = input$adj_cor, new = input$adj_new)
     s$prob_threshold <- input$prob_threshold
     s$limits <- list(hb_min = input$hb_min, hb_max = input$hb_max, waz_min = input$waz_min, waz_max = input$waz_max,
                      weight_min_over10 = input$wt_min10, weight_max_over10 = input$wt_max10)
@@ -391,10 +454,10 @@ app_server <- function(input, output, session) {
 
   # keys: classifier results are reused only if their inputs did not change
   mr_key <- shiny::reactive({ p <- prep(); shiny::req(p)
-    paste(deparse(list(p$pairs, markers(), settings()[c("group", "mcmc", "early_day")])), collapse = "") })
+    paste(deparse(list(p$pairs, markers(), settings()[c("group", "mcmc", "early_day", "snap_alleles")])), collapse = "") })
   ast_key <- shiny::reactive({ p <- prep(); shiny::req(p)
     paste(deparse(list(p$pairs, markers(), attr(p$match, "thresholds"), settings()[c("group", "pdet", "aster_prior", "aster_posterior", "early_day",
-                                                         "aster_add_new", "aster_min_d0", "allele_matching", "aster_binning", "aster_coi")])), collapse = "") })
+                                                         "aster_add_new", "aster_min_d0", "allele_matching", "aster_binning", "aster_coi", "snap_alleles")])), collapse = "") })
   output$aster_params <- DT::renderDT({
     shiny::req(rv$ast$params)
     pr <- rv$ast$params
@@ -412,6 +475,9 @@ app_server <- function(input, output, session) {
     r$settings$t1_rows <- if (is.null(input$t1_rows)) character() else input$t1_rows
     r$settings$t1_group <- if (is.null(input$t1_group)) character() else input$t1_group
     r$settings$t3_days <- if (is.null(input$t3_days)) c(2, 3) else as.numeric(input$t3_days)
+    if (!is.null(input$t2_tests)) r$settings$t2_tests <- input$t2_tests
+    r$settings$t4_ind_reasons <- isTRUE(input$t4_ind_reasons)
+    r$settings$site_info <- rv$sites
     r$tables <- build_tables(r)
     r
   })
@@ -577,6 +643,75 @@ app_server <- function(input, output, session) {
       export_table(r$tables[[input$tab_id]], file, arm_order(r$who, r$drugs), width = w)
     })
   output$tab_xlsx <- tab_dl("xlsx"); output$tab_docx <- tab_dl("docx"); output$tab_pdf <- tab_dl("pdf"); output$tab_png <- tab_dl("png")
+  heat_p <- shiny::reactive({ p <- plot_method_heatmap(res()); shiny::req(p); p })
+  heat_h <- shiny::reactive(max(4, 1.2 + 0.16 * nrow(res()$recurrences)))
+  pies_p <- shiny::reactive({ p <- plot_allele_pies(res()); shiny::req(p); p })
+  pies_wh <- shiny::reactive({ dv <- marker_diversity(res()); shiny::req(dv)
+    c(max(6, 2.3 * length(unique(dv$site)) + 1), 2.3 * length(unique(dv$locus)) + 1) })
+  output$heat_plot <- shiny::renderPlot(heat_p())
+  output$pies_plot <- shiny::renderPlot(pies_p())
+  output$fig_heat_pdf <- shiny::downloadHandler(filename = function() "TES_method_heatmap.pdf", content = function(file) save_figure(heat_p(), file, 7, heat_h(), "pdf"))
+  output$fig_heat_png <- shiny::downloadHandler(filename = function() "TES_method_heatmap.png", content = function(file) save_figure(heat_p(), file, 7, heat_h(), "png"))
+  output$fig_pies_pdf <- shiny::downloadHandler(filename = function() "TES_allele_frequencies.pdf", content = function(file) save_figure(pies_p(), file, pies_wh()[1], pies_wh()[2], "pdf"))
+  output$fig_pies_png <- shiny::downloadHandler(filename = function() "TES_allele_frequencies.png", content = function(file) save_figure(pies_p(), file, pies_wh()[1], pies_wh()[2], "png"))
+  output$div_table <- DT::renderDT({ t <- res()$tables$t12; shiny::req(t)
+    DT::datatable(fillContainer = FALSE, t$data, rownames = FALSE, options = list(language = .dt_lang(lang()), dom = "t", pageLength = 100)) })
+  output$sites_info <- shiny::renderUI({
+    if (is.null(rv$sites)) shiny::helpText(class = "mb-0", U("sites_none")) else shiny::helpText(class = "mb-0", U("sites_loaded", paste(rv$sites$site, collapse = ", ")))
+  })
+
+  # ---- sensitivity analyses
+  sens_ids <- shiny::reactive({ x <- trimws(strsplit(if (is.null(input$sens_ids)) "" else input$sens_ids, "[,; ]+")[[1]]); x[nzchar(x)] })
+  sens <- shiny::reactive({
+    r <- res_core(); shiny::req(r)
+    shiny::withProgress(message = shiny::isolate(U("computing")), value = 0.5, sensitivity_analyses(r, ids = sens_ids()))
+  })
+  ast_sens_key <- shiny::reactive(paste(ast_key(), identical(rv$ast_key, ast_key())))
+  shiny::observeEvent(input$run_ast_sens, {
+    r <- res_core(); shiny::req(r)
+    if (is.null(r$aster)) { shiny::showNotification(U("need_aster"), type = "warning"); return() }
+    shiny::withProgress(message = U("running_ast"), value = 0.3, {
+      out <- tryCatch(aster_sensitivity(r), error = function(e) { shiny::showNotification(paste(U("failed", "ASTER"), conditionMessage(e)), type = "error", duration = NULL); NULL })
+    })
+    if (!is.null(out)) { rv$ast_sens <- out; rv$ast_sens_key <- ast_sens_key(); shiny::showNotification(U("finished", "ASTER"), type = "message") }
+  })
+  ast_sens_cur <- shiny::reactive(if (!is.null(rv$ast_sens) && identical(rv$ast_sens_key, ast_sens_key())) rv$ast_sens else NULL)
+  dt_s <- function(x, page = 10) {
+    shiny::req(!is.null(x), is.data.frame(x), nrow(x) > 0)
+    num <- vapply(x, is.numeric, logical(1))
+    x[num] <- lapply(x[num], function(v) signif(v, 4))
+    DT::datatable(fillContainer = FALSE, x, rownames = FALSE, filter = if (nrow(x) > page) "top" else "none",
+                  options = list(language = .dt_lang(lang()), pageLength = page, scrollX = TRUE, dom = if (nrow(x) > page) "ftip" else "t"))
+  }
+  output$sens_tol <- DT::renderDT(dt_s(sens()$matching$tolerances, 20))
+  output$sens_detail <- DT::renderDT(dt_s(sens()$matching$detail, 30))
+  output$sens_pairs <- DT::renderDT({ m <- sens()$matching; shiny::req(m); dt_s(m$pairs[m$pairs$changed, , drop = FALSE]) })
+  output$sens_loci <- DT::renderDT(dt_s(sens()$matching$loci))
+  output$sens_eff <- DT::renderDT(dt_s(matching_efficacy_wide(sens()$matching$efficacy), 50))
+  output$sens_size_check <- DT::renderDT(dt_s(sens()$size_check, 20))
+  output$sens_bins <- DT::renderDT(dt_s(sens()$allele_bins, 20))
+  output$sens_off_grid <- DT::renderDT(dt_s(sens()$off_grid, 25))
+  output$sens_aster_status <- shiny::renderUI({
+    if (is.null(res_core()$aster)) return(shiny::p(class = "text-muted", U("need_aster")))
+    if (is.null(ast_sens_cur())) shiny::p(class = "text-muted", U("not_run")) else shiny::p(class = "text-success", U("done"))
+  })
+  output$sens_aster_old_eff <- DT::renderDT({ a <- ast_sens_cur(); shiny::req(a); e <- a$old_vs_main$efficacy; dt_s(e[e$method != "uncorrected", , drop = FALSE], 20) })
+  output$sens_aster_old_rec <- DT::renderDT({ a <- ast_sens_cur(); shiny::req(a); dt_s(a$old_vs_main$recurrences) })
+  output$sens_aster_coi_eff <- DT::renderDT({ a <- ast_sens_cur(); shiny::req(a); e <- a$coi_highest$efficacy; dt_s(e[e$method == "aster", , drop = FALSE], 20) })
+  output$sens_aster_coi_rec <- DT::renderDT({ a <- ast_sens_cur(); shiny::req(a); dt_s(a$coi_highest$recurrences) })
+  output$sens_lloq_note <- shiny::renderUI({
+    r <- res_core(); shiny::req(r)
+    if (is.null(r$conc)) return(shiny::p(class = "text-muted", U("no_conc")))
+    if (is.na(r$settings$conc_lloq)) shiny::div(class = "alert alert-info py-1 px-2 small", U("need_lloq")) else NULL
+  })
+  output$sens_blq_sum <- DT::renderDT(dt_s(sens()$blq_checks$summary, 20))
+  output$sens_blq_values <- DT::renderDT(dt_s(sens()$blq_checks$values))
+  output$sens_blq_firth <- DT::renderDT(dt_s(sens()$blq$firth, 25))
+  output$sens_blq_tests <- DT::renderDT(dt_s(sens()$blq$tests, 25))
+  output$sens_blq_gmr <- DT::renderDT(dt_s(sens()$blq$gmr, 25))
+  sens_dl <- shiny::downloadHandler(filename = function() paste0("TES_sensitivity_", format(Sys.time(), "%Y%m%d_%H%M"), ".xlsx"),
+    content = function(file) { x <- sens(); x$aster <- ast_sens_cur(); export_sensitivity(x, file) })
+  output$dl_sens <- sens_dl; output$dl_sens2 <- sens_dl
 
   # ---- downloads
   stamp <- function() format(Sys.time(), "%Y%m%d_%H%M")

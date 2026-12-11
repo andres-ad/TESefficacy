@@ -202,7 +202,7 @@ allele_grid_check <- function(geno, markers = geno$markers, step = 3, within = 1
 #' @return `geno` with corrected sizes (attribute `snapped`: the changes)
 #' @export
 snap_alleles <- function(geno, markers = NULL, step = 3, within = 1.5) {
-  ck <- allele_grid_check(geno, geno$markers, step, within)
+  ck <- allele_grid_check(geno, if (!is.null(geno$markers)) geno$markers else default_markers(), step, within)
   if (!is.null(markers)) ck <- ck[ck$marker %in% markers, ]
   ck <- ck[ck$within_window, ]
   al <- geno$alleles

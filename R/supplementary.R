@@ -179,6 +179,9 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
                                             "Os tamanhos de fragmento do ficheiro de genótipos estão agrupados em alelos conhecidos (números inteiros; alelos adjacentes separados por cerca de uma unidade de repetição). ")
                              else S("The fragment sizes in the genotype file are raw sizes for at least one marker (", "Os tamanhos de fragmento do ficheiro de genótipos são tamanhos brutos para pelo menos um marcador (")) else "",
           if (!is.null(ck) && !binned) paste0(paste(ck$marker[ck$sizes == "raw"], collapse = ", "), "). ") else "",
+          if (isTRUE(s$snap_alleles)) paste0(S("Sizes off the allele grid but within the binning window of a known allele were moved to that allele before all analyses (n = ",
+                                               "Os tamanhos fora da grelha de alelos mas dentro da janela de um alelo conhecido foram deslocados para esse alelo antes de todas as an\u00e1lises (n = "),
+                                             if (is.null(attr(res$geno, "snapped"))) 0 else nrow(attr(res$geno, "snapped")), "; ", ref_set, "). ") else "",
           S("Match counting compares the sizes directly, without binning: two fragments of the same marker are the same allele when ",
             "A contagem de correspondências compara os tamanhos directamente, sem agrupamento: dois fragmentos do mesmo marcador são o mesmo alelo quando "),
           if (all(tol_used %in% 0)) S("their sizes are identical", "os tamanhos são idênticos") else S("their sizes differ by no more than the matching tolerance", "os tamanhos diferem no máximo pela tolerância de correspondência"),
@@ -439,6 +442,10 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
     r(S("Allele matching in match counting", "Correspond\u00eancia dos alelos na contagem de correspond\u00eancias"),
       switch(am, exact = S("exact (identical sizes)", "exacta (tamanhos id\u00eanticos)"), tolerance = S("within the marker tolerance", "dentro da toler\u00e2ncia do marcador"),
              S("automatic: exact for binned sizes, tolerance for raw sizes", "autom\u00e1tica: exacta para tamanhos agrupados, toler\u00e2ncia para tamanhos brutos")))
+    sn <- attr(res$geno, "snapped")
+    r(S("Sizes off the allele grid moved to the known allele", "Tamanhos fora da grelha deslocados para o alelo conhecido"),
+      if (isTRUE(s$snap_alleles)) paste0(S("yes, within ", "sim, a menos de "), s$snap_window, S(" bp of the ", " pb da grelha de "), s$snap_step,
+                                         S(" bp grid (n = ", " pb (n = "), if (is.null(sn)) 0 else nrow(sn), ")") else S("no", "n\u00e3o"))
   }
   r(S("Allele frequencies estimated", "Frequ\u00eancias al\u00e9licas estimadas"),
     switch(s$group, site = S("per site", "por local"), arm = S("per study arm", "por bra\u00e7o"), S("pooled", "agrupadas")))
