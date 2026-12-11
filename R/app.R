@@ -261,6 +261,7 @@ app_ui <- function() {
         bslib::nav_panel(.t("sens_sizes"),
                          shiny::h6(.t("sens_size_check")), DT::DTOutput("sens_size_check"),
                          shiny::h6(.t("sens_bins")), DT::DTOutput("sens_bins"),
+                         shiny::h6(.t("sens_offsets")), DT::DTOutput("sens_offsets"),
                          shiny::h6(.t("sens_off_grid")), DT::DTOutput("sens_off_grid")),
         bslib::nav_panel("ASTER",
                          shiny::helpText(.t("sens_aster_help")),
@@ -691,6 +692,7 @@ app_server <- function(input, output, session) {
   output$sens_size_check <- DT::renderDT(dt_s(sens()$size_check, 20))
   output$sens_bins <- DT::renderDT(dt_s(sens()$allele_bins, 20))
   output$sens_off_grid <- DT::renderDT(dt_s(sens()$off_grid, 25))
+  output$sens_offsets <- DT::renderDT(dt_s(sens()$grid_offsets, 20))
   output$sens_aster_status <- shiny::renderUI({
     if (is.null(res_core()$aster)) return(shiny::p(class = "text-muted", U("need_aster")))
     if (is.null(ast_sens_cur())) shiny::p(class = "text-muted", U("not_run")) else shiny::p(class = "text-success", U("done"))

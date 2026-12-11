@@ -55,9 +55,11 @@ prep <- prepare_tes(clin, geno, conc, settings = settings)
 table(prep$who$arm, prep$who$who_class)
 table(prep$pairs$arm, prep$pairs$status)
 
-# Binned or raw sizes, and sizes off the 3 bp allele grid (check these in the raw export)
+# Binned or raw sizes, and sizes off the 3 bp grid of their allelic family (check these in the raw export)
 allele_size_check(prep$geno, prep$markers)
-allele_grid_check(prep$geno, prep$markers)
+og <- allele_grid_check(prep$geno, prep$markers)
+attr(og, "offsets")                          # grid offset per family and share of sizes on it
+og
 
 # ---- MalReBay and ASTER ----------------------------------------------------------
 malrebay_available()

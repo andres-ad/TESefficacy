@@ -13,7 +13,8 @@ snap_alleles(geno, markers = NULL, step = 3, within = 1.5)
 `geno` with corrected sizes (attribute `snapped`: the changes)
 }
 \description{
-Sizes within `within` bp of a grid allele (every `step` bp) are set to that
-allele; sizes farther away are kept. Use after checking the sizes listed by
+Sizes within `within` bp of an allele of their family's grid (alleles every
+`step` bp from the family's offset, see [allele_grid_check()]) are set to
+that allele; sizes farther away are kept. Use after checking the sizes listed by
 [allele_grid_check()] against the raw fragment-analysis export.
 }

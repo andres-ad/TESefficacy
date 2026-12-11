@@ -4,15 +4,28 @@
 \alias{allele_grid_check}
 \title{Fragment sizes off the allele grid}
 \usage{
-allele_grid_check(geno, markers = geno$markers, step = 3, within = 1.5)
+allele_grid_check(
+  geno,
+  markers = geno$markers,
+  step = 3,
+  within = 1.5,
+  by = c("marker", "locus")
+)
+}
+\arguments{
+\item{by}{"marker" (one grid per allelic family, default) or "locus"}
 }
 \value{
-data frame: id, day, marker, locus, size, nearest, distance, within_window
+data frame: id, day, marker, locus, size, offset, nearest, distance,
+  within_window; attribute `offsets` (grid offset and share of sizes on the grid per family)
 }
 \description{
-Lab-binned capillary electrophoresis sizes lie on a grid of known alleles
-(here every `step` bp). Lists the sizes that are not on the grid, by
-sample, marker (allelic family) and size, with the nearest grid allele and
-whether it is within `within` bp (the binning window of GeneMapper/Peak
+Lab-binned capillary electrophoresis sizes lie on a grid of known alleles:
+the alleles of an allelic family are separated by multiples of the repeat
+unit (`step`, 3 bp), but the grid need not start at a multiple of 3. The
+offset of each family's grid is estimated as the most common remainder of
+its sizes modulo `step` (`offset`). Lists the sizes off their family's grid,
+by sample, marker (allelic family) and size, with the nearest grid allele
+and whether it is within `within` bp (the binning window of GeneMapper/Peak
 Scanner), so they can be checked against the raw export.
 }

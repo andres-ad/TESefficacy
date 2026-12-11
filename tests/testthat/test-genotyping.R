@@ -94,3 +94,20 @@ test_that("sensitivity bundle, Excel export, snapping in prepare_tes, Sites temp
   expect_true("Sites" %in% readxl::excel_sheets(ft))
   expect_true(all(c("site", "transmission_stratum", "age_eligibility") %in% names(read_site_info(ft))))
 })
+
+test_that("allele grid offset is estimated per allelic family", {
+  al <- data.frame(id = paste0("s", 1:8), day = 0,
+                   marker = c(rep("K1", 4), rep("FC27", 4)), locus = c(rep("msp1", 4), rep("msp2", 4)),
+                   allele = NA, size = c(184, 187, 193, 195, 300, 303, 309, 310))
+  al$allele <- as.character(al$size)
+  g <- list(alleles = al, markers = default_markers())
+  og <- allele_grid_check(g)
+  # K1 sizes are 3n + 1 (184, 187, 193): only 195 is off; FC27 3n: only 310 is off
+  expect_setequal(og$size, c(195, 310))
+  expect_equal(og$nearest[og$size == 195], 196)
+  off <- attr(og, "offsets")
+  expect_equal(off$offset[off$group == "K1"], 1)
+  expect_equal(off$offset[off$group == "FC27"], 0)
+  sn <- snap_alleles(g)
+  expect_equal(nrow(allele_grid_check(sn)), 0)
+})
