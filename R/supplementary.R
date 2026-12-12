@@ -51,6 +51,19 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
 # Supplementary tables and figures with fixed numbers (results); all other
 # tables and figures (methods, settings, data checks, diagnostics) are numbered
 # SM1, SM2, ... in order of appearance.
+.adj_method_name <- function(a, S) switch(a, none = S("none", "nenhuma"), holm = "Holm", BH = "Benjamini-Hochberg", bonferroni = "Bonferroni", a)
+
+# Multiple-testing correction of the comparisons by genotyped outcome, in the text
+.fill_adj <- function(x, s, L) {
+  a <- if (is.null(s$conc_outcome_adjust)) "BH" else s$conc_outcome_adjust
+  pt <- identical(L, "pt")
+  nm <- c(holm = "Holm", BH = "Benjamini-Hochberg", bonferroni = "Bonferroni")
+  adj <- if (a == "none") (if (pt) "sem correc\u00e7\u00e3o para testes m\u00faltiplos" else "without correction for multiple testing") else
+    paste0(if (pt) "com ajuste de " else "with ", nm[[a]], if (pt) "" else " adjustment")
+  lab <- if (a == "none") (if (pt) "n\u00e3o ajustados" else "unadjusted") else paste0(if (pt) "ajustados por " else "", nm[[a]], if (pt) "" else "-adjusted")
+  gsub("%LAB%", lab, gsub("%ADJ%", adj, x, fixed = TRUE), fixed = TRUE)
+}
+
 .supp_numbers <- function() list(
   tables = c(t4b = "S1", t8 = "S2", t9 = "S3", t5 = "S4", t6 = "S5", t10f = "S6", t10e = "S7", t12 = "S8"),
   figures = c(km_uncorrected = "S1", km_corrected = "S2", forest = "S3", pies = "S4"),
@@ -237,8 +250,8 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
         S(" (continuous, linear terms). ", " (termos contínuos, lineares). "),
         if (any(ad[c("cor", "new")] == "single")) S("PCR-corrected failure and new infection, with fewer events: crude model as the main estimate, and models adjusted for one covariate at a time (site, dose, weight-for-age z-score, age), reporting each odds ratio and their range; events per variable are given with each model. ",
                                                      "Falha corrigida por PCR e nova infecção, com menos eventos: modelo bruto como estimativa principal e modelos ajustados para uma covariável de cada vez (local, dose, z-score peso-para-idade, idade), apresentando cada odds ratio e o seu intervalo; o número de eventos por variável é dado com cada modelo. ") else "",
-        S("Concentrations by genotyped outcome (ACPR, recrudescence, new infection) were compared within each site with Wilcoxon rank-sum tests (one-sided for recrudescence, lower concentrations; two-sided for ACPR vs new infection) with Benjamini-Hochberg adjustment, and across sites with a linear regression of the log concentration on outcome adjusted for site. Determinants of the concentration were assessed with multivariable linear regression of the log concentration on ",
-          "As concentrações por desfecho genotipado (RPCA, recrudescência, nova infecção) foram comparadas em cada local com testes de Wilcoxon (unilaterais para a recrudescência, concentrações mais baixas; bilaterais para RPCA vs nova infecção) com ajuste de Benjamini-Hochberg, e entre locais com uma regressão linear do logaritmo da concentração sobre o desfecho ajustada para o local. Os determinantes da concentração foram avaliados com regressão linear multivariável do logaritmo da concentração sobre "),
+        .fill_adj(S("Concentrations by genotyped outcome (ACPR, recrudescence, new infection) were compared within each site with Wilcoxon rank-sum tests (one-sided for recrudescence, lower concentrations; two-sided for ACPR vs new infection) %ADJ%, and across sites with a linear regression of the log concentration on outcome adjusted for site. Determinants of the concentration were assessed with multivariable linear regression of the log concentration on ",
+          "As concentrações por desfecho genotipado (RPCA, recrudescência, nova infecção) foram comparadas em cada local com testes de Wilcoxon (unilaterais para a recrudescência, concentrações mais baixas; bilaterais para RPCA vs nova infecção) %ADJ%, e entre locais com uma regressão linear do logaritmo da concentração sobre o desfecho ajustada para o local. Os determinantes da concentração foram avaliados com regressão linear multivariável do logaritmo da concentração sobre "), s, L),
         if (length(s$conc_covariates)) paste(covs[s$conc_covariates], collapse = ", ") else S("no covariates", "nenhuma covariável"),
         if (identical(s$conc_mvr_pop, "all")) S(", adjusted for outcome, in all participants.", ", ajustada para o desfecho, em todos os participantes.") else S(", in participants with ACPR.", ", nos participantes com RPCA."))
     }
@@ -247,6 +260,22 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
                     c(S("Code", "Código"), S("Drug", "Fármaco"), S("Follow-up (days)", "Seguimento (dias)"),
                       S("Artemisinin component", "Componente artemisinina"), S("Doses per day", "Doses por dia"))),
            S("Dose per kg was computed from the day 0 weight and the protocol weight bands.", "A dose por kg foi calculada a partir do peso no dia 0 e das faixas de peso do protocolo.")))
+    bd <- res$bands
+    if (!is.null(bd) && nrow(bd <- bd[bd$drug %in% drugs_used$drug, , drop = FALSE])) {
+      bd <- bd[order(match(bd$drug, drugs_used$drug), bd$min_kg), , drop = FALSE]
+      dpd <- drugs_used$doses_per_day[match(bd$drug, drugs_used$drug)]
+      kg <- function(x) format(x, trim = TRUE, drop0trailing = TRUE)
+      band <- ifelse(is.infinite(bd$max_kg), paste0("≥ ", kg(bd$min_kg)), paste0(kg(bd$min_kg), S(" to < ", " a < "), kg(bd$max_kg)))
+      day_mg <- bd$mg_per_dose * dpd
+      rng <- ifelse(is.infinite(bd$max_kg), paste0("≤ ", .f(day_mg / bd$min_kg, 1)),
+                    paste0(.f(day_mg / bd$max_kg, 1), "–", .f(day_mg / bd$min_kg, 1)))
+      tbl(st(S("Dosing weight bands (artemisinin component)", "Faixas de peso para a dosagem (componente artemisinina)"),
+             setNames(data.frame(bd$drug, band, kg(bd$mg_per_dose), dpd, kg(day_mg), rng, stringsAsFactors = FALSE),
+                      c(S("Code", "Código"), S("Weight (kg)", "Peso (kg)"), S("mg per dose", "mg por dose"), S("Doses per day", "Doses por dia"),
+                        S("mg per day", "mg por dia"), S("mg/kg/day across the band", "mg/kg/dia na faixa"))),
+             S("Lower limit inclusive, upper limit exclusive. mg/kg/day across the band: daily dose divided by the upper and lower weight limits of the band.",
+               "Limite inferior incluído, limite superior excluído. mg/kg/dia na faixa: dose diária dividida pelos limites de peso superior e inferior da faixa.")))
+    }
     tbl(st(S("Analysis settings", "Parâmetros da análise"), .supp_settings(res, S)))
     if (geno && !is.null(res$markers)) {
       mk <- res$markers
@@ -393,8 +422,8 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
     fig(plot_concentration(res, "outcome"), 6, 4.5, paste0(S("Day 7 ", "Concentração de "), cn, S(" by outcome", " no dia 7 por desfecho")),
         paste0(S("Boxes: median and IQR; points: participants.", "Caixas: mediana e IIQ; pontos: participantes."), thr_txt))
     fig(plot_concentration(res, "outcome_geno"), 9, 4.5, paste0(S("Day 7 ", "Concentração de "), cn, S(" by genotyped outcome", " no dia 7 por desfecho genotipado")),
-        paste0(S("ACPR, recrudescence and new infection (primary classification), all sites and by site. Boxes: median and IQR; points: participants. Brackets: Benjamini-Hochberg adjusted p-values (one-sided for recrudescence; all sites: regression adjusted for site).",
-                 "RPCA, recrudescência e nova infecção (classificação principal), todos os locais e por local. Caixas: mediana e IIQ; pontos: participantes. Parênteses: valores de p ajustados por Benjamini-Hochberg (unilaterais para a recrudescência; todos os locais: regressão ajustada para o local)."), thr_txt))
+        paste0(.fill_adj(S("ACPR, recrudescence and new infection (primary classification), all sites and by site. Boxes: median and IQR; points: participants. Brackets: %LAB% p-values (one-sided for recrudescence; all sites: regression adjusted for site).",
+                 "RPCA, recrudescência e nova infecção (classificação principal), todos os locais e por local. Caixas: mediana e IIQ; pontos: participantes. Parênteses: valores de p %LAB% (unilaterais para a recrudescência; todos os locais: regressão ajustada para o local)."), s, L), thr_txt))
     fig(plot_concentration(res, "site"), 6, 4.5, paste0(S("Day 7 ", "Concentração de "), cn, S(" among participants with ACPR, by site", " no dia 7 nos participantes com RPCA, por local")),
         paste0(S("Boxes: median and IQR; points: participants.", "Caixas: mediana e IIQ; pontos: participantes."), thr_txt))
     fig(plot_conc_failure(res), 8, 5, paste0(S("Treatment failure and day 7 ", "Falha terapêutica e concentração de "), cn, S(": crude and adjusted models", " no dia 7: modelos brutos e ajustados")),
@@ -458,6 +487,14 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   if (!is.null(s$amp_allele_col) && !is.null(res$geno) && identical(attr(res$match, "rule"), "percent"))
     r(S("Amplicon sequencing allele column", "Coluna de alelos da sequencia\u00e7\u00e3o de amplic\u00f5es"), s$amp_allele_col)
   r(S("Monte Carlo draws (probabilistic methods)", "Sorteios de Monte Carlo (m\u00e9todos probabil\u00edsticos)"), s$n_draws)
+  if (!identical(s$t2_tests, "none")) {
+    cmp <- if (is.null(s$t2_compare)) c("sites", "arms") else s$t2_compare
+    r(S("Table 2 tests", "Testes da Tabela 2"),
+      paste0(paste(c(if ("sites" %in% cmp) S("between sites", "entre locais"),
+                     if ("sites_drug" %in% cmp) paste0(S("between sites, ", "entre locais, bra\u00e7os "), if (is.null(s$t2_site_drug)) "AL" else s$t2_site_drug, S(" arms only", " apenas")),
+                     if ("arms" %in% cmp) S("between the arms of each site", "entre os bra\u00e7os de cada local")), collapse = S(" and ", " e ")),
+             "; ", S("correction for multiple testing: ", "correc\u00e7\u00e3o para testes m\u00faltiplos: "), .adj_method_name(if (is.null(s$p_adjust)) "none" else s$p_adjust, S)))
+  }
   if (!is.null(res$malrebay)) r(S("MalReBay: adapt_delta", "MalReBay: adapt_delta"), if (is.null(s$mcmc$adapt_delta)) "\u2013" else s$mcmc$adapt_delta)
   r(S("Probability threshold to show a recurrence as recrudescence", "Limiar de probabilidade para apresentar uma recorr\u00eancia como recrudesc\u00eancia"), s$prob_threshold)
   if (!is.null(res$malrebay)) {
@@ -497,6 +534,8 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
       paste(paste(s$conc_drug, collapse = ", "), tr(s$conc_name, if (identical(S("en", "pt"), "pt")) "pt" else "en"), s$conc_unit, sep = " / "))
     r(S("Day 7 concentration: threshold / LLOQ", "Concentra\u00e7\u00e3o no dia 7: limiar / LLOQ"),
       paste(ifelse(is.na(s$conc_threshold), "\u2013", s$conc_threshold), ifelse(is.na(s$conc_lloq), "\u2013", s$conc_lloq), sep = " / "))
+    r(S("Concentration by genotyped outcome: correction for multiple testing (within each site)", "Concentra\u00e7\u00e3o por desfecho genotipado: correc\u00e7\u00e3o para testes m\u00faltiplos (em cada local)"),
+      .adj_method_name(if (is.null(s$conc_outcome_adjust)) "BH" else s$conc_outcome_adjust, S))
     blq <- if (is.null(s$conc_blq)) "auto" else s$conc_blq
     if (blq == "auto") blq <- if (is.na(s$conc_lloq)) "none" else "impute"
     r(S("Day 7 concentration: values below the LLOQ", "Concentra\u00e7\u00e3o no dia 7: valores abaixo do LLOQ"),
