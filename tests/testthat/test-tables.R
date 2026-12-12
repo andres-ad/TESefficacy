@@ -66,7 +66,7 @@ test_that("Table 2: comparisons to show and multiple-testing correction", {
   m <- as.matrix(raw[, -(1:2)]); ok <- !is.na(m)
   expect_equal(attr(bh, "n_tests"), sum(ok))
   adj <- m; adj[ok] <- p.adjust(m[ok], "holm")
-  expect_equal(bh[["p, sites"]], vapply(adj[, "p, sites"], TESefficacy:::.fp, ""))
+  expect_equal(bh[["p, sites"]], ifelse(is.na(adj[, "p, sites"]), "", vapply(adj[, "p, sites"], TESefficacy:::.fp, "")))
   only_sites <- baseline_tests(r, compare = "sites")
   expect_equal(setdiff(names(only_sites), c("group", "row")), "p, sites")
   r2 <- .sim_res_b(t2_compare = "arms", p_adjust = "BH")
@@ -76,4 +76,43 @@ test_that("Table 2: comparisons to show and multiple-testing correction", {
   r3 <- .sim_res_b(conc_outcome_adjust = "none")
   ct <- conc_outcome_tests(r3)
   expect_equal(ct$tests$p_adj, ct$tests$p)
+})
+
+test_that("Table 2: exact Fisher test, sites within one drug, dose only within a drug, expected-difference mark", {
+  r <- .sim_res_b()
+  b <- r$base; b$site <- r$who$site[match(b$id, r$who$id)]; b$drug <- r$who$drug[match(b$id, r$who$id)]
+  bt <- baseline_tests(r, compare = c("sites", "sites_drug", "arms"))
+  # sex between sites: exact Fisher test, same value on every call
+  ok <- !is.na(b$sex)
+  expect_equal(attr(bt, "raw")[["p, sites"]][1], fisher.test(table(b$site[ok], b$sex[ok]))$p.value)
+  # between sites within AL
+  al <- b$drug == "AL"
+  expect_equal(attr(bt, "raw")[["p, sites: AL"]][bt$row == "Age (years)"], kruskal.test(b$age_years[al], factor(b$site[al]))$p.value)
+  # dose: tested between sites within AL, not when drugs are mixed
+  dose <- bt$row == "Artemisinin dose (mg/kg/day)"
+  expect_true(nzchar(bt[["p, sites: AL"]][dose]))
+  expect_equal(bt[["p, sites"]][dose], "")
+  arm_cols <- grep("^p, arms: ", names(bt), value = TRUE)
+  expect_true(all(bt[dose, arm_cols] == ""))
+  # "*" on expected differences with p < 0.05, footnote added
+  r2 <- .sim_res_b(t2_compare = c("sites_drug", "arms"), t2_site_expected = "Age (years)",
+                   t2_site_expected_note = c(en = "Expected.", pt = "Esperada."))
+  d <- r2$tables$t2$data
+  pa <- attr(baseline_tests(r2, compare = c("sites_drug", "arms")), "p")[, "p, sites: AL"]
+  age_p <- d[["p, sites: AL"]][d$row == "Age (years)" & d$group == "Median (IQR)"]
+  expect_equal(endsWith(age_p, "*"), pa[2] < 0.05)
+  expect_equal(any(grepl("^\\* Expected\\.$", r2$tables$t2$footnote)), pa[2] < 0.05)
+  expect_true(any(grepl("AL arms only", r2$tables$t2$footnote)))
+  expect_false("p, sites" %in% names(d))
+})
+
+test_that("Supplementary: dosing weight bands", {
+  r <- .sim_res_b()
+  bl <- TESefficacy:::.supp_blocks(r, sections = "methods", title = "x", cw = 6.5)
+  tb <- Filter(function(x) identical(x$type, "table") && grepl("Dosing weight bands", x$tab$title), bl)
+  expect_length(tb, 1)
+  d <- tb[[1]]$tab$data
+  expect_equal(nrow(d), sum(default_dosing_bands()$drug %in% unique(r$who$drug)))
+  # AL 15 to < 25 kg: 40 mg twice a day, 3.2-5.3 mg/kg/day
+  expect_equal(unname(unlist(d[d[[1]] == "AL" & d[[2]] == "15 to < 25", 3:6])), c("40", "2", "80", "3.2\u20135.3"))
 })

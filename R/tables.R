@@ -35,7 +35,7 @@ arm_order <- function(who, drugs = default_drugs()) {
 # Header labels of the columns of a wide table: arm labels, other columns (e.g. p-values) by name
 .col_labels <- function(cols, arms) {
   lab <- arms$label[match(cols, arms$arm)]
-  ifelse(is.na(lab), sub("^p, arms: ", "p, arms\n", cols), lab)
+  ifelse(is.na(lab), sub("^p, (arms|sites|bra\u00e7os|locais): ", "p, \\1\n", cols), lab)
 }
 
 .tab <- function(id, title, data, footnote = NULL) list(id = id, title = title, data = data, footnote = footnote)
@@ -124,18 +124,34 @@ arm_order <- function(who, drugs = default_drugs()) {
   if (mode != "none") {
     cmp <- if (is.null(st$t2_compare)) c("sites", "arms") else st$t2_compare
     adj <- if (is.null(st$p_adjust)) "none" else st$p_adjust
-    pt <- if (length(cmp)) baseline_tests(prep, vars, compare = cmp, adjust = adj) else NULL
+    sdrug <- if (is.null(st$t2_site_drug)) "AL" else st$t2_site_drug
+    pt <- if (length(cmp)) baseline_tests(prep, vars, compare = cmp, adjust = adj, site_drug = sdrug) else NULL
     if (!is.null(pt)) {
       key <- function(g, r) paste(g, r, sep = "\r")
       cols <- setdiff(names(pt), c("group", "row"))
+      # differences between sites expected from the design: p < 0.05 marked with "*"
+      exp_rows <- st$t2_site_expected
+      n_mark <- 0
+      if (length(exp_rows)) {
+        pm <- attr(pt, "p")
+        for (k in intersect(cols, grep("^p, sites", cols, value = TRUE))) {
+          hit <- pt$row %in% exp_rows & !is.na(pm[, k]) & pm[, k] < 0.05
+          pt[[k]][hit] <- paste0(pt[[k]][hit], "*"); n_mark <- n_mark + sum(hit)
+        }
+      }
       if (mode == "columns") {
         for (k in cols) { v <- pt[[k]][match(key(out$group, out$row), key(pt$group, pt$row))]; out[[k]] <- ifelse(is.na(v), "", v) }
       } else {
-        fn <- c(fn, vapply(seq_len(nrow(pt)), function(i) paste0(pt$row[i], ": ", paste(paste0(cols, " ", pt[i, cols]), collapse = "; ")), ""))
+        fn <- c(fn, vapply(seq_len(nrow(pt)), function(i) { v <- unlist(pt[i, cols]); v <- v[nzchar(v)]
+          paste0(pt$row[i], ": ", paste(paste0(names(v), " ", v), collapse = "; ")) }, ""))
       }
-      fn <- c(fn, paste0("p-values: ", paste(c(if ("sites" %in% cmp) "between sites (all arms of a site together)", if ("arms" %in% cmp) "between the arms of each site"), collapse = " and "), "; ",
-                         "Kruskal-Wallis (more than two groups) or Wilcoxon rank-sum (two groups) tests for continuous variables, Fisher's exact test for sex."),
-              .p_adjust_note(adj, attr(pt, "n_tests")))
+      fn <- c(fn, .t2_test_note(cols, sdrug, st$output_lang), .p_adjust_note(adj, attr(pt, "n_tests")))
+      if (n_mark > 0) {
+        nt <- st$t2_site_expected_note
+        if (length(nt) > 1 && !is.null(names(nt))) nt <- if (identical(st$output_lang, "pt") && "pt" %in% names(nt)) nt[["pt"]] else nt[[1]]
+        if (is.null(nt) || !nzchar(nt)) nt <- if (identical(st$output_lang, "pt")) "Diferença esperada pelo desenho do estudo." else "Difference expected from the study design."
+        fn <- c(fn, paste0("* ", nt))
+      }
     }
   }
   if (!is.null(si)) fn <- c(fn, attr(si, "footnote"))
@@ -145,22 +161,28 @@ arm_order <- function(who, drugs = default_drugs()) {
 #' Tests of baseline characteristics between sites and between arms within each site
 #'
 #' Continuous variables: Kruskal-Wallis (more than two groups) or Wilcoxon
-#' rank-sum (two groups); sex: Fisher's exact test.
-#' @param compare comparisons: "sites" (all arms of a site together) and/or
-#'   "arms" (between the arms of each site)
+#' rank-sum (two groups); sex: Fisher's exact test (exact for every table
+#' size). The artemisinin dose is tested only when all the groups compared
+#' received the same drug (each drug has its own weight bands and target dose).
+#' @param compare comparisons: "sites" (all arms of a site together),
+#'   "sites_drug" (between sites, arms of `site_drug` only) and/or "arms"
+#'   (between the arms of each site)
 #' @param adjust multiple-testing correction across all the tests returned:
 #'   "none", "holm", "BH" (Benjamini-Hochberg) or "bonferroni" (`stats::p.adjust`)
+#' @param site_drug drug code for `compare = "sites_drug"` (e.g. "AL")
 #' @return data frame: group, row (as in Table 2), then one column of
-#'   formatted (adjusted) p-values per comparison ("p, sites"; "p, arms:
-#'   <site>"); attributes `raw` (unadjusted p-values) and `n_tests`
+#'   formatted (adjusted) p-values per comparison ("p, sites"; "p, sites:
+#'   <drug>"; "p, arms: <site>"); attributes `raw` (unadjusted p-values),
+#'   `p` (numeric matrix of the p-values shown) and `n_tests`
 #' @export
-baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adjust = c("none", "holm", "BH", "bonferroni")) {
+baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adjust = c("none", "holm", "BH", "bonferroni"),
+                           site_drug = "AL") {
   adjust <- match.arg(adjust)
   w <- prep$who; b <- prep$base
   if (is.null(vars)) vars <- c("Age (years)" = "age_years", "Weight (kg)" = "weight_clean", "Weight-for-age z-score" = "waz_clean",
                                "Artemisinin dose (mg/kg/day)" = "art_mgkg_day", "Parasitaemia (parasites/\u00b5L)" = "parasitemia_d0",
                                "Haemoglobin (g/dL)" = "hb_clean")
-  b$arm <- w$arm[match(b$id, w$id)]; b$site <- w$site[match(b$id, w$id)]
+  b$arm <- w$arm[match(b$id, w$id)]; b$site <- w$site[match(b$id, w$id)]; b$drug <- w$drug[match(b$id, w$id)]
   test_cont <- function(x, g) {
     ok <- !is.na(x) & !is.na(g); x <- x[ok]; g <- factor(g[ok])
     if (nlevels(g) < 2 || any(table(g) == 0)) return(NA_real_)
@@ -170,10 +192,17 @@ baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adju
   test_sex <- function(x, g) {
     ok <- !is.na(x) & !is.na(g); tb <- table(factor(g[ok]), factor(x[ok]))
     if (nrow(tb) < 2 || ncol(tb) < 2) return(NA_real_)
-    tryCatch(stats::fisher.test(tb, simulate.p.value = nrow(tb) > 2 && sum(tb) > 300, B = 1e5)$p.value, error = function(e) NA_real_)
+    # exact p-value; larger tables can need more workspace for the network algorithm
+    for (ws in c(2e5, 2e7, 2e8)) {
+      p <- tryCatch(stats::fisher.test(tb, workspace = ws)$p.value, error = function(e) NA_real_)
+      if (!is.na(p)) return(p)
+    }
+    NA_real_
   }
   comps <- list()
   if ("sites" %in% compare && length(unique(b$site)) > 1) comps[["p, sites"]] <- b$site
+  if ("sites_drug" %in% compare && length(unique(b$site[b$drug %in% site_drug])) > 1)
+    comps[[paste0("p, sites: ", site_drug)]] <- ifelse(b$drug %in% site_drug, b$site, NA)
   if ("arms" %in% compare) for (si in sort(unique(b$site))) {
     if (length(unique(b$arm[b$site %in% si])) > 1) comps[[paste0("p, arms: ", si)]] <- ifelse(b$site %in% si, b$arm, NA)
   }
@@ -183,16 +212,35 @@ baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adju
   raw <- rows[, c("group", "row")]
   for (k in names(comps)) {
     g <- comps[[k]]
-    raw[[k]] <- vapply(rows$var, function(v) if (v == "sex") test_sex(b$sex, g) else if (v %in% names(b)) test_cont(b[[v]], g) else NA_real_, numeric(1))
+    one_drug <- length(unique(b$drug[!is.na(g)])) == 1
+    raw[[k]] <- vapply(rows$var, function(v) {
+      if (v == "art_mgkg_day" && !one_drug) return(NA_real_)   # doses of different drugs are not comparable
+      if (v == "sex") test_sex(b$sex, g) else if (v %in% names(b)) test_cont(b[[v]], g) else NA_real_
+    }, numeric(1))
   }
   # correction over every test of the table
   m <- as.matrix(raw[, names(comps), drop = FALSE])
   ok <- !is.na(m)
   adj_m <- m; adj_m[ok] <- stats::p.adjust(m[ok], adjust)
   out <- raw[, c("group", "row")]
-  for (k in names(comps)) out[[k]] <- vapply(adj_m[, k], .fp, "")
-  attr(out, "raw") <- raw; attr(out, "n_tests") <- sum(ok); attr(out, "adjust") <- adjust
+  for (k in names(comps)) out[[k]] <- ifelse(is.na(adj_m[, k]), "", vapply(adj_m[, k], .fp, ""))
+  attr(out, "raw") <- raw; attr(out, "p") <- adj_m; attr(out, "n_tests") <- sum(ok); attr(out, "adjust") <- adjust
   out
+}
+
+# Footnote sentence describing the Table 2 tests (built in the output language)
+.t2_test_note <- function(cols, drug, lang = "en") {
+  pt <- identical(lang, "pt")
+  what <- c(
+    if ("p, sites" %in% cols) if (pt) "entre locais (todos os bra\u00e7os de um local juntos)" else "between sites (all arms of a site together)",
+    if (any(startsWith(cols, "p, sites: "))) if (pt) paste0("entre locais, apenas nos bra\u00e7os ", drug) else paste0("between sites, ", drug, " arms only"),
+    if (any(startsWith(cols, "p, arms: "))) if (pt) "entre os bra\u00e7os de cada local" else "between the arms of each site")
+  if (pt) paste0("Valores de p: ", paste(what, collapse = "; "),
+                 ". Testes de Kruskal-Wallis (mais de dois grupos) ou de Wilcoxon (dois grupos) para as vari\u00e1veis cont\u00ednuas e teste exacto de Fisher para o sexo. ",
+                 "A dose de artemisinina s\u00f3 foi comparada entre bra\u00e7os do mesmo f\u00e1rmaco.")
+  else paste0("p-values: ", paste(what, collapse = "; "),
+              ". Kruskal-Wallis (more than two groups) or Wilcoxon rank-sum (two groups) tests for continuous variables and Fisher's exact test for sex. ",
+              "Artemisinin dose was compared only between arms of the same drug.")
 }
 
 # Footnote sentence on the multiple-testing correction

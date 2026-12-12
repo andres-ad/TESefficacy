@@ -260,6 +260,22 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
                     c(S("Code", "Código"), S("Drug", "Fármaco"), S("Follow-up (days)", "Seguimento (dias)"),
                       S("Artemisinin component", "Componente artemisinina"), S("Doses per day", "Doses por dia"))),
            S("Dose per kg was computed from the day 0 weight and the protocol weight bands.", "A dose por kg foi calculada a partir do peso no dia 0 e das faixas de peso do protocolo.")))
+    bd <- res$bands
+    if (!is.null(bd) && nrow(bd <- bd[bd$drug %in% drugs_used$drug, , drop = FALSE])) {
+      bd <- bd[order(match(bd$drug, drugs_used$drug), bd$min_kg), , drop = FALSE]
+      dpd <- drugs_used$doses_per_day[match(bd$drug, drugs_used$drug)]
+      kg <- function(x) format(x, trim = TRUE, drop0trailing = TRUE)
+      band <- ifelse(is.infinite(bd$max_kg), paste0("≥ ", kg(bd$min_kg)), paste0(kg(bd$min_kg), S(" to < ", " a < "), kg(bd$max_kg)))
+      day_mg <- bd$mg_per_dose * dpd
+      rng <- ifelse(is.infinite(bd$max_kg), paste0("≤ ", .f(day_mg / bd$min_kg, 1)),
+                    paste0(.f(day_mg / bd$max_kg, 1), "–", .f(day_mg / bd$min_kg, 1)))
+      tbl(st(S("Dosing weight bands (artemisinin component)", "Faixas de peso para a dosagem (componente artemisinina)"),
+             setNames(data.frame(bd$drug, band, kg(bd$mg_per_dose), dpd, kg(day_mg), rng, stringsAsFactors = FALSE),
+                      c(S("Code", "Código"), S("Weight (kg)", "Peso (kg)"), S("mg per dose", "mg por dose"), S("Doses per day", "Doses por dia"),
+                        S("mg per day", "mg por dia"), S("mg/kg/day across the band", "mg/kg/dia na faixa"))),
+             S("Lower limit inclusive, upper limit exclusive. mg/kg/day across the band: daily dose divided by the upper and lower weight limits of the band.",
+               "Limite inferior incluído, limite superior excluído. mg/kg/dia na faixa: dose diária dividida pelos limites de peso superior e inferior da faixa.")))
+    }
     tbl(st(S("Analysis settings", "Parâmetros da análise"), .supp_settings(res, S)))
     if (geno && !is.null(res$markers)) {
       mk <- res$markers
@@ -474,7 +490,9 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   if (!identical(s$t2_tests, "none")) {
     cmp <- if (is.null(s$t2_compare)) c("sites", "arms") else s$t2_compare
     r(S("Table 2 tests", "Testes da Tabela 2"),
-      paste0(paste(c(if ("sites" %in% cmp) S("between sites", "entre locais"), if ("arms" %in% cmp) S("between the arms of each site", "entre os bra\u00e7os de cada local")), collapse = S(" and ", " e ")),
+      paste0(paste(c(if ("sites" %in% cmp) S("between sites", "entre locais"),
+                     if ("sites_drug" %in% cmp) paste0(S("between sites, ", "entre locais, bra\u00e7os "), if (is.null(s$t2_site_drug)) "AL" else s$t2_site_drug, S(" arms only", " apenas")),
+                     if ("arms" %in% cmp) S("between the arms of each site", "entre os bra\u00e7os de cada local")), collapse = S(" and ", " e ")),
              "; ", S("correction for multiple testing: ", "correc\u00e7\u00e3o para testes m\u00faltiplos: "), .adj_method_name(if (is.null(s$p_adjust)) "none" else s$p_adjust, S)))
   }
   if (!is.null(res$malrebay)) r(S("MalReBay: adapt_delta", "MalReBay: adapt_delta"), if (is.null(s$mcmc$adapt_delta)) "\u2013" else s$mcmc$adapt_delta)

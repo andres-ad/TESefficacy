@@ -254,6 +254,7 @@
   "^p-values adjusted for multiple testing with the (.*) method across the ([0-9]+ )?tests of this table\\.$", "Valores de p ajustados para testes múltiplos pelo método de \\1 entre os \\2testes desta tabela.",
   "^p-values adjusted for multiple testing with the (.*) method across the tests of each site\\.$", "Valores de p ajustados para testes múltiplos pelo método de \\1 entre os testes de cada local.",
   "^p, arms: (.*)$", "p, braços: \\1",
+  "^p, sites: (.*)$", "p, locais: \\1",
   "^Table 10g\\. Day 7 (.*) by genotyped outcome$", "Tabela 10g. Concentração de \\1 no dia 7 por desfecho genotipado",
   "^Table 11\\. Day ([0-9]+) slide positivity, dose and day 7 (.*) \\((.*)\\)$", "Tabela 11. Positividade da lâmina no dia \\1, dose e concentração de \\2 no dia 7 (\\3)",
   "^Day 7 (.*) \\(per halving\\)$", "Concentração de \\1 no dia 7 (por redução para metade)",

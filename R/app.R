@@ -88,7 +88,13 @@ app_ui <- function() {
             bslib::card_header(.t("table_opts")),
             .radio("t2_tests", .t("t2_tests"), c("t2_columns", "t2_footnote", "t2_none"), c("columns", "footnote", "none"), inline = TRUE),
             shiny::checkboxGroupInput("t2_compare", .t("t2_compare"), inline = TRUE, selected = c("sites", "arms"),
-                                      choiceNames = lapply(c("cmp_sites", "cmp_arms"), .t), choiceValues = c("sites", "arms")),
+                                      choiceNames = lapply(c("cmp_sites", "cmp_sites_drug", "cmp_arms"), .t), choiceValues = c("sites", "sites_drug", "arms")),
+            shiny::textInput("t2_site_drug", .t("t2_site_drug"), "AL"),
+            shiny::checkboxGroupInput("t2_site_expected", .t("t2_site_expected"), inline = TRUE, selected = character(),
+                                      choiceNames = lapply(c("row_age", "row_weight", "row_waz", "row_dose", "row_parasit", "row_hb"), .t),
+                                      choiceValues = c("Age (years)", "Weight (kg)", "Weight-for-age z-score", "Artemisinin dose (mg/kg/day)",
+                                                       "Parasitaemia (parasites/\u00b5L)", "Haemoglobin (g/dL)")),
+            shiny::textInput("t2_site_expected_note", .t("t2_site_expected_note"), ""),
             .radio("p_adjust", .t("p_adjust"), c("adj_none_p", "adj_holm", "adj_bh", "adj_bonf"), c("none", "holm", "BH", "bonferroni"), inline = TRUE),
             shiny::checkboxInput("t4_ind_reasons", .t("t4_ind_reasons"), isTRUE(s$t4_ind_reasons)),
             shiny::uiOutput("sites_info")
@@ -490,6 +496,9 @@ app_server <- function(input, output, session) {
     r$settings$t3_days <- if (is.null(input$t3_days)) c(2, 3) else as.numeric(input$t3_days)
     if (!is.null(input$t2_tests)) r$settings$t2_tests <- input$t2_tests
     r$settings$t2_compare <- if (is.null(input$t2_compare)) character() else input$t2_compare
+    if (!is.null(input$t2_site_drug) && nzchar(input$t2_site_drug)) r$settings$t2_site_drug <- trimws(input$t2_site_drug)
+    r$settings$t2_site_expected <- if (is.null(input$t2_site_expected)) character() else input$t2_site_expected
+    r$settings$t2_site_expected_note <- input$t2_site_expected_note
     if (!is.null(input$p_adjust)) r$settings$p_adjust <- input$p_adjust
     r$settings$t4_ind_reasons <- isTRUE(input$t4_ind_reasons)
     r$settings$site_info <- rv$sites
