@@ -16,5 +16,6 @@ recurrence_pairs(who, geno, early_day = 7)
 \description{
 Late failures (LCF/LPF) on or after `early_day` need genotyping. The
 recurrence sample is the one collected on the failure day or, if absent,
-the non-day-0 sample closest to it.
+the sample closest to it among those from day 4 onwards (samples from the
+treatment days are never used as recurrence samples).
 }

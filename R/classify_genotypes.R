@@ -4,7 +4,8 @@
 #'
 #' Late failures (LCF/LPF) on or after `early_day` need genotyping. The
 #' recurrence sample is the one collected on the failure day or, if absent,
-#' the non-day-0 sample closest to it.
+#' the sample closest to it among those from day 4 onwards (samples from the
+#' treatment days are never used as recurrence samples).
 #' @param who output of [classify_who()]
 #' @param geno output of [read_genotypes()] (or NULL)
 #' @param early_day failures before this day are counted as failures without genotyping
@@ -22,7 +23,9 @@ recurrence_pairs <- function(who, geno, early_day = 7) {
     s <- if (is.null(smp)) smp else smp[smp$id == id, , drop = FALSE]
     rec_day <- NA_real_; status <- "not genotyped"
     if (!is.null(s) && nrow(s)) {
-      s0 <- s[s$day == 0, , drop = FALSE]; sr <- s[s$day > 0, , drop = FALSE]
+      # recurrence samples: from day 4 (earliest late failure); samples taken during
+      # treatment (days 1-3) are never used as the recurrence sample
+      s0 <- s[s$day == 0, , drop = FALSE]; sr <- s[s$day >= 4, , drop = FALSE]
       if (nrow(sr)) rec_day <- sr$day[which.min(abs(sr$day - fd))]
       if (!nrow(s0)) status <- "no day 0 sample"
       else if (!nrow(sr)) status <- "no recurrence sample"

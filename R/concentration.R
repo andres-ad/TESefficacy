@@ -465,14 +465,18 @@ plot_conc_failure <- function(res) {
 #' @param by "outcome" (ACPR vs treatment failure), "outcome_geno" (ACPR,
 #'   recrudescence, new infection by the primary classification) or "site"
 #'   (ACPR only)
-#' @param facet for `"outcome_geno"`: one panel per site and one for all sites
+#' @param facet for `"outcome_geno"`: `FALSE` draws all sites in one panel
+#' @param panels for `"outcome_geno"` with `facet = TRUE`: `"both"` (all sites
+#'   and one panel per site), `"all"` (all sites only) or `"sites"` (one panel
+#'   per site only)
 #' @param tests for `"outcome_geno"`: brackets with the adjusted p-values of
 #'   [conc_outcome_tests()] (all sites: site-adjusted regression)
 #' @param log_y log10 concentration axis
 #' @export
 plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), facet = TRUE, tests = TRUE,
-                               log_y = FALSE) {
-  by <- match.arg(by)
+                               log_y = FALSE, panels = c("both", "all", "sites")) {
+  by <- match.arg(by); panels <- match.arg(panels)
+  if (!isTRUE(facet)) panels <- "all"
   d <- conc_data(res)
   if (is.null(d)) return(NULL)
   s <- res$settings
@@ -488,10 +492,10 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), f
   lv <- if (is.factor(d[[by]])) levels(droplevels(d[[by]])) else sort(unique(d[[by]]))
   d$group <- factor(tr(as.character(d[[by]]), L), levels = unique(tr(lv, L)))
   d$panel <- tr("All sites", L)
-  if (geno && facet && length(unique(d$site)) > 1) {
+  if (geno && panels != "all" && length(unique(d$site)) > 1) {
     d2 <- d; d2$panel <- d2$site
-    d <- rbind(d, d2)
-    d$panel <- factor(d$panel, levels = c(tr("All sites", L), sort(unique(d2$site))))
+    d <- if (panels == "sites") d2 else rbind(d, d2)
+    d$panel <- factor(d$panel, levels = c(if (panels == "both") tr("All sites", L), sort(unique(d2$site))))
   }
   if (log_y) d <- d[d$d7_conc > 0, ]
   p <- ggplot2::ggplot(d, ggplot2::aes(group, d7_conc))
@@ -515,6 +519,7 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), f
                 if (!is.na(s$conc_threshold)) paste0(" Dashed line: ", s$conc_threshold, " ", s$conc_unit, ".") else "",
                 if (geno && tests) paste0(" Brackets: ", .p_adjust_label(if (is.null(s$conc_outcome_adjust)) "BH" else s$conc_outcome_adjust),
                                           " p-values (one-sided for recrudescence; all sites: adjusted for site).") else "")
+  cap <- paste(strwrap(cap, width = if (geno && panels == "all") 80 else 140), collapse = "\n")
   p <- p + ggplot2::labs(title = switch(by, outcome = paste("Day 7", s$conc_name, "by outcome"),
                                         outcome_geno = paste("Day 7", s$conc_name, "by genotyped outcome"),
                                         site = paste("Day 7", s$conc_name, "among ACPR, by site")),
@@ -547,7 +552,7 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), f
       y0 <- if (log_y) yy / 10^(rng * 0.02) else yy - rng * 0.02
       yt <- if (log_y) yy * 10^(rng * 0.035) else yy + rng * 0.035
       out[[length(out) + 1]] <- data.frame(panel = pn, x1 = min(x$a[k], x$b[k]), x2 = max(x$a[k], x$b[k]),
-                                           y = yy, y0 = y0, ytxt = yt, label = paste0("p = ", .fp(x$p_adj[k])),
+                                           y = yy, y0 = y0, ytxt = yt, label = { fp <- .fp(x$p_adj[k]); if (startsWith(fp, "<")) paste("p", fp) else paste("p =", fp) },
                                            stringsAsFactors = FALSE)
     }
   }

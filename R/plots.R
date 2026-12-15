@@ -46,6 +46,9 @@ plot_km <- function(res, method = "uncorrected", outcome = "any", risk_table = T
   sites <- sort(unique(st$site))
   pal <- stats::setNames(RColorBrewer::brewer.pal(max(3, length(sites)), "Set1")[seq_along(sites)], sites)
   drugs <- intersect(res$drugs$drug, unique(st$drug)); drugs <- c(drugs, setdiff(unique(st$drug), drugs))
+  # same height of the number-at-risk table in every panel (the largest number of sites of
+  # any drug), so the survival plots of all panels have the same height
+  n_rows <- max(vapply(drugs, function(dg) length(unique(st$site[st$drug == dg])), numeric(1)))
   panel <- function(dg) {
     x <- dd[dd$drug == dg, ]; ed <- max(st$end_day[st$drug == dg])
     br <- c(0, 7, 14, 21, 28, 35, 42, 49, 56, 63); br <- br[br <= ed]
@@ -72,7 +75,7 @@ plot_km <- function(res, method = "uncorrected", outcome = "any", risk_table = T
       ggplot2::theme_classic(base_size = 9) +
       ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
                      plot.subtitle = ggplot2::element_text(size = 8, colour = "#555555"))
-    patchwork::wrap_plots(p, rt, ncol = 1, heights = c(3, 0.55 + 0.3 * length(unique(sx$site))))
+    patchwork::wrap_plots(p, rt, ncol = 1, heights = c(3, 0.55 + 0.3 * n_rows))
   }
   plots <- lapply(drugs, panel)
   out <- patchwork::wrap_plots(plots, ncol = min(2, length(plots)), guides = "collect") +
