@@ -65,8 +65,8 @@
   "Censored: indeterminate", "Censurados: indeterminado",
   "Censored: lost to follow-up or excluded", "Censurados: perdidos ou exclu\u00eddos",
   "KM efficacy % (95% CI)", "RPCA KM % (IC95%)",
-  "Deterministic methods: Clopper-Pearson (per protocol) and log-log (Kaplan-Meier) 95% CI. When no failures occurred, the Kaplan-Meier lower bound is the exact one-sided bound for the number at risk at the end of follow-up.",
-  "M\u00e9todos determin\u00edsticos: IC95% de Clopper-Pearson (por protocolo) e log-log (Kaplan-Meier). Sem falhas, o limite inferior de Kaplan-Meier \u00e9 o limite exato unilateral para o n\u00famero em risco no final do seguimento.",
+  "Deterministic methods: Clopper-Pearson (per protocol) and log-log (Kaplan-Meier) 95% CI. When no failures occurred, the Kaplan-Meier lower bound is the exact 95% Clopper-Pearson bound for the number at risk at the end of follow-up.",
+  "M\u00e9todos determin\u00edsticos: IC95% de Clopper-Pearson (por protocolo) e log-log (Kaplan-Meier). Sem falhas, o limite inferior de Kaplan-Meier \u00e9 o limite exato de Clopper-Pearson a 95% para o n\u00famero em risco no final do seguimento.",
   "Secondary outcome: only ETF and LCF are failures. LPF patients are excluded from the per-protocol analysis and censored on the day of recurrence in the Kaplan-Meier analysis.",
   "Desfecho secund\u00e1rio: s\u00f3 FTP e FCT s\u00e3o falhas. Os pacientes com FPT s\u00e3o exclu\u00eddos da an\u00e1lise por protocolo e censurados no dia da recorr\u00eancia na an\u00e1lise de Kaplan-Meier.",
   # ---- tables 8-9
@@ -109,7 +109,7 @@
   "Bayesian (MalReBay)", "Bayesiano (MalReBay)", "ASTER", "ASTER",
   # ---- figures
   "Days of follow-up", "Dias de seguimento", "Probability of ACPR", "Probabilidade de RPCA",
-  "Number at risk", "N\u00famero em risco", "Dotted lines: 95% CI (log-log).", "Linhas pontilhadas: IC95% (log-log).",
+  "Number at risk", "N\u00famero em risco", "Dotted lines: 95% CI (log-log); not shown for arms without failures (see the efficacy table).", "Linhas pontilhadas: IC95% (log-log); n\u00e3o apresentado nos bra\u00e7os sem falhas (ver a tabela de efic\u00e1cia).",
   "Secondary outcome: clinical failure (ETF, LCF)", "Desfecho secund\u00e1rio: falha cl\u00ednica (FTP, FCT)",
   "Efficacy (95% CI)", "Efic\u00e1cia (IC95%)", "Recrudescence classification by method", "Classifica\u00e7\u00e3o de recrudesc\u00eancia por m\u00e9todo",
   "P(recrudescence) (calls: R = 1, NI = 0)", "P(recrudesc\u00eancia) (resultados: R = 1, NI = 0)",

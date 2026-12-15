@@ -153,8 +153,8 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
         " análise de Kaplan-Meier. Na análise de Kaplan-Meier (OMS 2009, Anexo 9), os pacientes com RPCA foram censurados no último dia do seguimento; os pacientes perdidos no seguimento, retirados (WTH) ou com violação do protocolo (VIO) na última visita programada a que compareceram (até ao dia de exclusão, quando indicado); e os pacientes com infecção não falciparum (SPP) no dia em que foi detectada."),
       if (!is.null(res$efficacy$secondary)) S(" Secondary outcome: only ETF and LCF are failures; LPF are excluded from the per-protocol analysis and censored on the day of recurrence in the Kaplan-Meier analysis.",
                                              " Desfecho secundário: só FTP e FCT são falhas; as FPT são excluídas da análise por protocolo e censuradas no dia da recorrência na análise de Kaplan-Meier.") else "")
-    p(S("Confidence intervals (CI), deterministic classifications: per protocol, exact Clopper-Pearson 95% CI; Kaplan-Meier, Greenwood variance with the log-log transformation. When no failures occurred, the Kaplan-Meier estimate is 100% and the lower bound is the exact one-sided 97.5% binomial bound for the number of participants still at risk at the end of follow-up (n), 0.025^(1/n).",
-        "Intervalos de confiança (IC), classificações determinísticas: por protocolo, IC95% exacto de Clopper-Pearson; Kaplan-Meier, variância de Greenwood com a transformação log-log. Sem falhas, a estimativa de Kaplan-Meier é 100% e o limite inferior é o limite binomial exacto unilateral de 97,5% para o número de participantes ainda em risco no fim do seguimento (n), 0,025^(1/n)."))
+    p(S("Confidence intervals (CI), deterministic classifications: per protocol, exact Clopper-Pearson 95% CI; Kaplan-Meier, Greenwood variance with the log-log transformation. When no failures occurred, the Kaplan-Meier estimate is 100% and the lower bound is the exact 95% Clopper-Pearson bound for the number of participants still at risk at the end of follow-up (n), 0.025^(1/n).",
+        "Intervalos de confiança (IC), classificações determinísticas: por protocolo, IC95% exacto de Clopper-Pearson; Kaplan-Meier, variância de Greenwood com a transformação log-log. Sem falhas, a estimativa de Kaplan-Meier é 100% e o limite inferior é o limite exacto de Clopper-Pearson a 95% para o número de participantes ainda em risco no fim do seguimento (n), 0,025^(1/n)."))
     if (length(prob_methods))
       p(S("Probabilistic classifications (MalReBay, ASTER) were propagated to efficacy in three steps. (1) A set of classifications of all recurrences was drawn ",
           "As classificações probabilísticas (MalReBay, ASTER) foram propagadas para a eficácia em três passos. (1) Foi sorteado "),
@@ -395,12 +395,12 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   if ("km" %in% sections) {
     kh <- .km_height(res)
     fig(plot_km(res, "uncorrected"), 9, kh, S("Kaplan-Meier curves without PCR correction (uncorrected)", "Curvas de Kaplan-Meier sem correcção por PCR (não corrigidas)"),
-        c(S("Probability of remaining free of treatment failure by site and drug. Dotted lines: 95% CI (log-log).", "Probabilidade de permanecer sem falha terapêutica por local e fármaco. Linhas ponteadas: IC95% (log-log)."), nar),
+        c(S("Probability of remaining free of treatment failure by site and drug. Dotted lines: 95% CI (log-log); not shown for arms without failures.", "Probabilidade de permanecer sem falha terapêutica por local e fármaco. Linhas ponteadas: IC95% (log-log); n\u00e3o apresentado nos bra\u00e7os sem falhas."), nar),
         id = "km_uncorrected")
     mm <- names(res$methods)
     for (k in seq_along(mm))
       fig(plot_km(res, mm[k]), 9, kh, paste0(S("Kaplan-Meier curves corrected by PCR: ", "Curvas de Kaplan-Meier corrigidas por PCR: "), res$methods[[mm[k]]]$label),
-          c(S("Probability of remaining free of recrudescence by site and drug. Dotted lines: 95% CI (log-log).", "Probabilidade de permanecer sem recrudescência por local e fármaco. Linhas ponteadas: IC95% (log-log)."),
+          c(S("Probability of remaining free of recrudescence by site and drug. Dotted lines: 95% CI (log-log); not shown for arms without failures.", "Probabilidade de permanecer sem recrudescência por local e fármaco. Linhas ponteadas: IC95% (log-log); n\u00e3o apresentado nos bra\u00e7os sem falhas."),
             if (mm[k] %in% prob_methods) paste0(S("Recurrences shown as recrudescence when P(R) >= ", "Recorrências apresentadas como recrudescência quando P(R) >= "), s$prob_threshold, ".") else NULL, nar),
           id = "km_corrected", suffix = if (length(mm) > 1) letters[k] else "")
   }

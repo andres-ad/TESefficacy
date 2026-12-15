@@ -435,7 +435,7 @@ read_site_info <- function(path, sheet = NULL) {
            "New infections are excluded from the per-protocol analysis and censored on the day of recurrence in the Kaplan-Meier analysis; ",
            "indeterminate recurrences are excluded from the per-protocol analysis and ",
            if (s$ind == "exclude") "excluded from" else "censored on the day of recurrence in", " the Kaplan-Meier analysis."),
-    "Deterministic methods: Clopper-Pearson (per protocol) and log-log (Kaplan-Meier) 95% CI. When no failures occurred, the Kaplan-Meier lower bound is the exact one-sided bound for the number at risk at the end of follow-up.",
+    "Deterministic methods: Clopper-Pearson (per protocol) and log-log (Kaplan-Meier) 95% CI. When no failures occurred, the Kaplan-Meier lower bound is the exact 95% Clopper-Pearson bound for the number at risk at the end of follow-up.",
     paste0("Probabilistic methods (MalReBay, ASTER): expected values over ", s$n_draws,
            " draws of the recurrence classification; 95% intervals combine classification and sampling uncertainty (Jeffreys beta for the sampling component, so they can be slightly narrower than Clopper-Pearson; non-integer N and failures are expected values)."))
 }
