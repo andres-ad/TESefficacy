@@ -290,7 +290,8 @@ app_ui <- function() {
                          shiny::h6(.t("sens_blq_checks")), DT::DTOutput("sens_blq_sum"), DT::DTOutput("sens_blq_values"),
                          shiny::h6(.t("sens_blq_firth")), DT::DTOutput("sens_blq_firth"),
                          shiny::h6(.t("sens_blq_tests")), DT::DTOutput("sens_blq_tests"),
-                         shiny::h6(.t("sens_blq_gmr")), DT::DTOutput("sens_blq_gmr"))
+                         shiny::h6(.t("sens_blq_gmr")), DT::DTOutput("sens_blq_gmr"),
+                         shiny::h6(.t("sens_blq_outcome")), DT::DTOutput("sens_blq_outcome"), DT::DTOutput("sens_blq_outcome_tests"))
       )
     ),
     # ---------------------------------------------------------------- Download
@@ -502,7 +503,7 @@ app_server <- function(input, output, session) {
     if (!is.null(input$p_adjust)) r$settings$p_adjust <- input$p_adjust
     r$settings$t4_ind_reasons <- isTRUE(input$t4_ind_reasons)
     r$settings$site_info <- rv$sites
-    # marker diversity: frequency method chosen on the figure (Table S8, pies, Supplementary File)
+    # marker diversity: frequency method chosen on the figure (Table S4, pies, Supplementary File)
     if (!is.null(input$diversity_freq)) r$settings$diversity_freq <- input$diversity_freq
     if (!is.null(input$diversity_coi)) r$settings$diversity_coi <- input$diversity_coi
     r$tables <- build_tables(r)
@@ -739,6 +740,8 @@ app_server <- function(input, output, session) {
   output$sens_blq_firth <- DT::renderDT(dt_s(sens()$blq$firth, 25))
   output$sens_blq_tests <- DT::renderDT(dt_s(sens()$blq$tests, 25))
   output$sens_blq_gmr <- DT::renderDT(dt_s(sens()$blq$gmr, 25))
+  output$sens_blq_outcome <- DT::renderDT(dt_s(sens()$blq$by_outcome, 25))
+  output$sens_blq_outcome_tests <- DT::renderDT(dt_s(sens()$blq$by_outcome_tests, 25))
   sens_dl <- shiny::downloadHandler(filename = function() paste0("TES_sensitivity_", format(Sys.time(), "%Y%m%d_%H%M"), ".xlsx"),
     content = function(file) { x <- sens(); x$aster <- ast_sens_cur(); export_sensitivity(x, file) })
   output$dl_sens <- sens_dl; output$dl_sens2 <- sens_dl

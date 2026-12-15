@@ -17,13 +17,13 @@ supplementary_sections <- function() c("methods", "data", "recurrence", "efficac
 #'   settings), "data" (data checks and plausibility), "recurrence" (recurrence
 #'   classification), "efficacy" (efficacy by method and forest plots), "km"
 #'   (Kaplan-Meier curves), "concentration" (day 7 drug concentration),
-#'   "diversity" (marker diversity, Table S8 and Figure S4) and
+#'   "diversity" (marker diversity, Table S4 and Figure S1) and
 #'   "main" (participants, baseline, early response and outcomes, i.e. the
 #'   tables usually in the main text; off by default)
 #' @param orientation "auto" (landscape when there are more than 6 study arms),
 #'   "portrait" or "landscape"
 #' @param land_tables put the wide tables (S2 genotyping by participant, S3
-#'   agreement, S4 per protocol, S5 Kaplan-Meier) on landscape pages of a
+#'   agreement, S5 per protocol, S6 Kaplan-Meier) on landscape pages of a
 #'   portrait document
 #' @export
 supplementary_file <- function(res, path, format = NULL, title = NULL,
@@ -38,7 +38,7 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   pg$mar <- 0.885
   pg$cw <- pg$w - 2 * pg$mar   # 6.5 in in portrait
   blocks <- .supp_blocks(res, sections, title, pg$cw)
-  # wide tables (S2-S5) on landscape pages when the document is portrait
+  # wide tables (S2, S3, S5, S6) on landscape pages when the document is portrait
   if (!land_tables || land) for (i in seq_along(blocks)) if (identical(blocks[[i]]$type, "table")) blocks[[i]]$landscape <- FALSE
   # a heading followed directly by a landscape table goes on the landscape page with it
   for (i in rev(seq_len(length(blocks) - 1))) if (blocks[[i]]$type %in% c("h1", "h2") && isTRUE(blocks[[i + 1]]$landscape)) blocks[[i]]$landscape <- TRUE
@@ -64,9 +64,10 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   gsub("%LAB%", lab, gsub("%ADJ%", adj, x, fixed = TRUE), fixed = TRUE)
 }
 
+# Numbers follow the order of first citation in the manuscript
 .supp_numbers <- function() list(
-  tables = c(t4b = "S1", t8 = "S2", t9 = "S3", t5 = "S4", t6 = "S5", t10f = "S6", t10e = "S7", t12 = "S8"),
-  figures = c(km_uncorrected = "S1", km_corrected = "S2", forest = "S3", pies = "S4"),
+  tables = c(t4b = "S1", t8 = "S2", t9 = "S3", t12 = "S4", t5 = "S5", t6 = "S6", t10f = "S7", t10e = "S8", t11 = "S9"),
+  figures = c(pies = "S1", km_uncorrected = "S2", km_corrected = "S3", forest = "S4", conc_geno = "S5"),
   landscape = c("t8", "t9", "t5", "t6"))
 
 .strip_plot_titles <- function(p) {
@@ -241,6 +242,8 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
           ". Os valores abaixo do limite inferior de quantificação (LLOQ; valores assinalados pelo laboratório e concentrações iguais a zero) foram "),
         switch(blq, impute = S("set to LLOQ/2 (values already at LLOQ/2 were not imputed again)", "substituídos por LLOQ/2 (os valores já iguais a LLOQ/2 não foram imputados de novo)"),
                exclude = S("excluded", "excluídos"),
+               upper = S("set to the LLOQ", "substituídos pelo LLOQ"),
+               lower = S("set to a near-zero lower bound", "substituídos por um limite inferior próximo de zero"),
                S("kept as reported; rank-based comparisons include them and concentrations of zero are excluded from the log-scale models",
                  "mantidos como reportados; as comparações baseadas em postos incluem-nos e as concentrações iguais a zero são excluídas dos modelos em escala logarítmica")), ". ",
         S("Treatment failure was modelled with Firth's penalised logistic regression of the log2 concentration (odds ratio per halving). ",
@@ -385,6 +388,19 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
   }
   for (i in seq_along(B)) if (identical(B[[i]]$type, "p")) B[[i]]$text <- sub(S(" and convergence in Table <<conv>>.", " e convergência na Tabela <<conv>>."), ".", B[[i]]$text, fixed = TRUE)
 
+  # ---- 3b. marker diversity (cited with the recurrences in the manuscript)
+  if ("diversity" %in% sections && !is.null(res$tables$t12)) {
+    h1(S("Diversity of the genotyping markers", "Diversidade dos marcadores de genotipagem"))
+    tbl(res$tables$t12)
+    dv <- marker_diversity(res)
+    wh <- if (is.null(dv)) c(6, 6) else .pies_size(dv)
+    fig(plot_allele_pies(res), wh[1], wh[2],
+        S("Allele frequencies of the genotyping markers in day 0 samples, by site and allelic family", "Frequ\u00eancias al\u00e9licas dos marcadores de genotipagem nas amostras do dia 0, por local e fam\u00edlia al\u00e9lica"),
+        S(paste0("Rows: each marker and, for msp1 and msp2, each allelic family; columns: sites and all sites. Slices are alleles, sized by their frequency (estimated as in Table ", num$tables[["t12"]], "). msp1 and msp2: one colour per allelic family, darker for larger fragments, the same allele with the same colour in every pie; other markers: colours by fragment size. n: day 0 samples typed; He: expected heterozygosity corrected for sample size."),
+          paste0("Linhas: cada marcador e, para msp1 e msp2, cada fam\u00edlia al\u00e9lica; colunas: locais e todos os locais. As fatias s\u00e3o alelos, com tamanho proporcional \u00e0 sua frequ\u00eancia (estimada como na Tabela ", num$tables[["t12"]], "). msp1 e msp2: uma cor por fam\u00edlia al\u00e9lica, mais escura para fragmentos maiores, o mesmo alelo com a mesma cor em todos os gr\u00e1ficos; outros marcadores: cores por tamanho do fragmento. n: amostras do dia 0 tipadas; He: heterozigosidade esperada corrigida para o tamanho da amostra.")),
+        id = "pies")
+  }
+
   # ---- 4. efficacy by method
   if ("efficacy" %in% sections) {
     h1(S("Efficacy by recurrence classification method", "Eficácia por método de classificação das recorrências"))
@@ -423,7 +439,7 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
         paste0(S("Boxes: median and IQR; points: participants.", "Caixas: mediana e IIQ; pontos: participantes."), thr_txt))
     fig(plot_concentration(res, "outcome_geno"), 9, 4.5, paste0(S("Day 7 ", "Concentração de "), cn, S(" by genotyped outcome", " no dia 7 por desfecho genotipado")),
         paste0(.fill_adj(S("ACPR, recrudescence and new infection (primary classification), all sites and by site. Boxes: median and IQR; points: participants. Brackets: %LAB% p-values (one-sided for recrudescence; all sites: regression adjusted for site).",
-                 "RPCA, recrudescência e nova infecção (classificação principal), todos os locais e por local. Caixas: mediana e IIQ; pontos: participantes. Parênteses: valores de p %LAB% (unilaterais para a recrudescência; todos os locais: regressão ajustada para o local)."), s, L), thr_txt))
+                 "RPCA, recrudescência e nova infecção (classificação principal), todos os locais e por local. Caixas: mediana e IIQ; pontos: participantes. Parênteses: valores de p %LAB% (unilaterais para a recrudescência; todos os locais: regressão ajustada para o local)."), s, L), thr_txt), id = "conc_geno")
     fig(plot_concentration(res, "site"), 6, 4.5, paste0(S("Day 7 ", "Concentração de "), cn, S(" among participants with ACPR, by site", " no dia 7 nos participantes com RPCA, por local")),
         paste0(S("Boxes: median and IQR; points: participants.", "Caixas: mediana e IIQ; pontos: participantes."), thr_txt))
     fig(plot_conc_failure(res), 8, 5, paste0(S("Treatment failure and day 7 ", "Falha terapêutica e concentração de "), cn, S(": crude and adjusted models", " no dia 7: modelos brutos e ajustados")),
@@ -431,18 +447,6 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
           "Regressão logística penalizada de Firth; odds ratio (OR) por redução para metade da concentração com IC95%, escala logarítmica."))
   }
 
-  # ---- 6. marker diversity
-  if ("diversity" %in% sections && !is.null(res$tables$t12)) {
-    h1(S("Diversity of the genotyping markers", "Diversidade dos marcadores de genotipagem"))
-    tbl(res$tables$t12)
-    dv <- marker_diversity(res)
-    wh <- if (is.null(dv)) c(6, 6) else .pies_size(dv)
-    fig(plot_allele_pies(res), wh[1], wh[2],
-        S("Allele frequencies of the genotyping markers in day 0 samples, by site and allelic family", "Frequ\u00eancias al\u00e9licas dos marcadores de genotipagem nas amostras do dia 0, por local e fam\u00edlia al\u00e9lica"),
-        S("Rows: each marker and, for msp1 and msp2, each allelic family; columns: sites and all sites. Slices are alleles, sized by their frequency (estimated as in Table S8). msp1 and msp2: one colour per allelic family, darker for larger fragments, the same allele with the same colour in every pie; other markers: colours by fragment size. n: day 0 samples typed; He: expected heterozygosity corrected for sample size.",
-          "Linhas: cada marcador e, para msp1 e msp2, cada fam\u00edlia al\u00e9lica; colunas: locais e todos os locais. As fatias s\u00e3o alelos, com tamanho proporcional \u00e0 sua frequ\u00eancia (estimada como na Tabela S8). msp1 e msp2: uma cor por fam\u00edlia al\u00e9lica, mais escura para fragmentos maiores, o mesmo alelo com a mesma cor em todos os gr\u00e1ficos; outros marcadores: cores por tamanho do fragmento. n: amostras do dia 0 tipadas; He: heterozigosidade esperada corrigida para o tamanho da amostra."),
-        id = "pies")
-  }
 
   # ---- main tables (optional)
   if ("main" %in% sections) {
@@ -540,6 +544,7 @@ supplementary_file <- function(res, path, format = NULL, title = NULL,
     if (blq == "auto") blq <- if (is.na(s$conc_lloq)) "none" else "impute"
     r(S("Day 7 concentration: values below the LLOQ", "Concentra\u00e7\u00e3o no dia 7: valores abaixo do LLOQ"),
       switch(blq, impute = S("set to LLOQ/2", "substitu\u00eddos por LLOQ/2"), exclude = S("excluded", "exclu\u00eddos"),
+             upper = S("set to the LLOQ", "substitu\u00eddos pelo LLOQ"), lower = S("set to a near-zero lower bound", "substitu\u00eddos por um limite inferior pr\u00f3ximo de zero"),
              S("as reported (zeros excluded from log-scale models)", "como reportados (zeros exclu\u00eddos dos modelos em escala logar\u00edtmica)")))
     ad <- if (is.null(s$conc_adjust)) c(unc = "full", cor = "single", new = "single") else s$conc_adjust
     lab_ad <- function(x) switch(x, full = S("all covariates", "todas as covari\u00e1veis"), single = S("one covariate at a time", "uma covari\u00e1vel de cada vez"), S("crude only", "s\u00f3 bruto"))

@@ -197,11 +197,12 @@ setdiff(conc$id, clin$id)
 # ---- Write templates (English headers) -------------------------------------------------------
 dict <- clinical_dictionary()
 names(clin) <- ifelse(names(clin) %in% dict$key, dict$en[match(names(clin), dict$key)], names(clin))
-# site information for the optional rows of Table 2 (check that the names match clin$site)
+# site information for the optional rows of Table 2 (check that the names match clin$site);
+# transmission_stratum is the protocol transmission setting, which set the eligibility criteria
 sort(unique(clin$site))
 sites <- data.frame(site = c("Benguela", "Lunda Sul", "Zaire"),
                     transmission_stratum = c("Low", "Moderate", "Moderate"),
-                    incidence_per_1000 = c(292, 369, 403),
+                    incidence_per_1000 = c(172, 105, 465),   # 2023, NMCP (municipality; email gave per 100,000: 17197, 10455, 46509)
                     age_eligibility = c("6\u2013143 months", "6\u201359 months", "6\u201359 months"))
 setdiff(sites$site, clin$site)   # must be empty
 write.xlsx(list(Data = clin, Sites = sites), file.path(dir_out, "clinical.xlsx"))

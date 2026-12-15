@@ -31,7 +31,7 @@ default_settings <- function() {
     aster_binning = "pairwise", # alleles for ASTER and diversity: "pairwise" (bin never wider than the tolerance) or "chained"
     aster_coi = "second",       # ASTER COI: "second" (second-highest allele count) or "highest"
     aster_freq = "mle",         # ASTER allele frequencies: "mle" (dcifer maximum likelihood, accounting for COI) or "detection"
-    diversity_freq = "detection", # marker diversity (Table S8, pies): "detection" or "mle"
+    diversity_freq = "detection", # marker diversity (Table S4, pies): "detection" or "mle"
     diversity_coi = "second",   # marker diversity with "mle": COI rule ("second" or "highest")
     n_draws = 1000,             # Monte Carlo draws for probabilistic methods
     primary_method = "who_2of3",# method used in outcome tables and secondary outcome
@@ -48,7 +48,8 @@ default_settings <- function() {
     conc_unit = "\u00b5g/mL",
     conc_threshold = 0.2,       # threshold in conc_unit (NA = no threshold analysis)
     conc_lloq = NA,             # assay LLOQ in conc_unit (e.g. 0.0391 \u00b5g/mL)
-    conc_blq = "auto",          # values below the LLOQ: "auto" (LLOQ/2 when the LLOQ is set), "none", "impute", "exclude"
+    conc_blq = "auto",          # values below the LLOQ: "auto" (LLOQ/2 when the LLOQ is set), "none", "impute", "upper", "lower", "exclude"
+    conc_blq_lower = 0.1,       # lower-bound substitution for BLQ values, as a fraction of the LLOQ (sensitivity analysis)
     conc_adjust = c(unc = "full", cor = "single", new = "single"),  # Firth models: "full", "single" (one covariate at a time) or "none"
     conc_mvr_pop = "acpr",      # multivariable model: "acpr" (ACPR only) or "all" (adjusted for outcome)
     conc_covariates = c("dose", "waz", "age")  # also available: "sex"

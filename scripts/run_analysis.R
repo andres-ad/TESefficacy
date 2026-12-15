@@ -39,7 +39,7 @@ settings$snap_alleles    <- FALSE         # TRUE after checking the off-grid siz
 settings$aster_binning   <- "pairwise"
 settings$aster_coi       <- "second"        # ASTER COI: second-highest allele count ("highest" in the sensitivity analysis)
 settings$aster_freq      <- "mle"           # ASTER allele frequencies: dcifer maximum likelihood accounting for COI
-settings$diversity_freq  <- "detection"     # Table S8 / Figure S4: "detection" or "mle" (dcifer, as ASTER)
+settings$diversity_freq  <- "detection"     # Table S4 / Figure S1: "detection" or "mle" (dcifer, as ASTER)
 settings$diversity_coi   <- "second"        # COI rule for diversity_freq = "mle"      # second-highest allele count (sensitivity: "highest", below)
 settings$conc_drug       <- "AL"
 settings$conc_name       <- "lumefantrine"
@@ -103,14 +103,14 @@ range(as.numeric(sub(".*, ([0-9.]+)%.*", "\\1", unlist(d2))))   # range for the 
 table(indeterminate_reasons(res)$arm, indeterminate_reasons(res)$reason)
 
 # ---- Day 7 lumefantrine -------------------------------------------------------------
-fm <- conc_failure_models(res)               # Table S6: each OR, and the range for one covariate at a time
+fm <- conc_failure_models(res)               # Table S7: each OR, and the range for one covariate at a time
 fm
 attr(fm, "flow")                             # participants excluded: zeros vs missing covariates
-res$tables$t10e$data                         # Table S7
-ct <- conc_outcome_tests(res)                # Figure 2: by province (Wilcoxon, BH) and pooled (site-adjusted)
+res$tables$t10e$data                         # Table S8
+ct <- conc_outcome_tests(res)                # Figure 3: by province (Wilcoxon, BH) and pooled (site-adjusted)
 ct$groups
 ct$tests
-day3_dose_models(res)                        # day 3 positivity vs dose (AL arms)
+day3_dose_models(res)                        # Table S9: day 3 positivity vs dose and day 7 concentration (AL arms)
 
 # ---- Sensitivity analyses (same as the app's Sensitivity tab) ------------------------
 sens <- sensitivity_analyses(res, ids = c("ZL23-221", "ZL23-293"), aster = TRUE)
@@ -124,20 +124,22 @@ sens$blq_checks$summary                      # zeros, ties, values below the LLO
 sens$blq$n
 sens$blq$firth[, c("handling", "outcome", "model", "n", "events", "or", "lower", "upper", "p")]
 sens$blq$tests[, c("handling", "stratum", "group1", "group2", "n1", "n2", "p", "p_adj")]
-sens$blq$gmr
+sens$blq$gmr                                 # LLOQ/2, LLOQ (upper bound), lower bound, excluded, Tobit
+sens$blq$by_outcome                          # proportion below the LLOQ by genotyped outcome
+sens$blq$by_outcome_tests                    # Fisher: recrudescence vs ACPR / new infection, failure vs ACPR
 sens$aster$old_vs_main$efficacy              # ASTER: old (tolerance, chained) vs corrected allele definitions
 sens$aster$old_vs_main$recurrences
 sens$aster$coi_highest$efficacy              # ASTER: COI highest vs second-highest allele count
 sens$aster$coi_highest$recurrences
 export_sensitivity(sens, file.path(dir_out, "TES_sensitivity.xlsx"))
 
-# ---- Marker diversity (Table S8, Figure S4) -------------------------------------------
+# ---- Marker diversity (Table S4, Figure S1) -------------------------------------------
 res$tables$t12$data
 plot_allele_pies(res)
 
 # ---- Figures ----------------------------------------------------------------------------
-plot_concentration(res, "outcome_geno", panels = "all")     # Figure 2: all sites
-plot_concentration(res, "outcome_geno", panels = "sites")   # supplementary figure: by site
+plot_concentration(res, "outcome_geno", panels = "all")     # Figure 3: all sites
+plot_concentration(res, "outcome_geno", panels = "sites")   # Figure S5: by site
 plot_conc_failure(res)
 plot_km(res, "uncorrected")
 plot_forest(res, "KM")
@@ -151,11 +153,12 @@ supplementary_file(res, file.path(dir_out, "Supplementary_File.docx"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
 supplementary_file(res, file.path(dir_out, "Supplementary_File.pdf"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
-ggplot2::ggsave(file.path(dir_out, "Figure2_lumefantrine_by_genotyped_outcome.pdf"),
-                plot_concentration(res, "outcome_geno", panels = "all"), width = 5, height = 4.5)
-ggplot2::ggsave(file.path(dir_out, "FigureS_lumefantrine_by_genotyped_outcome_by_site.pdf"),
-                plot_concentration(res, "outcome_geno", panels = "sites"), width = 7, height = 4.5)
-ggplot2::ggsave(file.path(dir_out, "Figure1_KM_PCR_corrected.pdf"),
-                plot_km(res, res$settings$primary_method), width = 9, height = 8)
+# cairo_pdf embeds the fonts (journals require it) and renders the \u00b5 sign
+ggplot2::ggsave(file.path(dir_out, "Figure3_lumefantrine_by_genotyped_outcome.pdf"),
+                plot_concentration(res, "outcome_geno", panels = "all"), width = 5, height = 4.5, device = grDevices::cairo_pdf)
+ggplot2::ggsave(file.path(dir_out, "FigureS5_lumefantrine_by_genotyped_outcome_by_site.pdf"),
+                plot_concentration(res, "outcome_geno", panels = "sites"), width = 7, height = 4.5, device = grDevices::cairo_pdf)
+ggplot2::ggsave(file.path(dir_out, "Figure2_KM_PCR_corrected.pdf"),
+                plot_km(res, res$settings$primary_method), width = 9, height = 8, device = grDevices::cairo_pdf)
 
 saveRDS(res, file.path(dir_out, "TES_results.rds"))

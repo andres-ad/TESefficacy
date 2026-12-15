@@ -79,7 +79,8 @@ export_sensitivity <- function(sens, file) {
     add("matching_pairs_changed", m$pairs[m$pairs$changed, , drop = FALSE]); add("matching_efficacy", matching_efficacy_wide(m$efficacy))
   }
   if (!is.null(sens$blq_checks)) { add("blq_summary", sens$blq_checks$summary); add("blq_values", sens$blq_checks$values) }
-  if (!is.null(sens$blq)) { add("blq_n", sens$blq$n); add("blq_firth", sens$blq$firth); add("blq_tests", sens$blq$tests); add("blq_gmr", sens$blq$gmr) }
+  if (!is.null(sens$blq)) { add("blq_n", sens$blq$n); add("blq_firth", sens$blq$firth); add("blq_tests", sens$blq$tests); add("blq_gmr", sens$blq$gmr)
+    add("blq_by_outcome", sens$blq$by_outcome); add("blq_by_outcome_tests", sens$blq$by_outcome_tests) }
   a <- sens$aster
   if (!is.null(a)) {
     add("aster_old_recurrences", a$old_vs_main$recurrences); add("aster_old_efficacy", a$old_vs_main$efficacy)

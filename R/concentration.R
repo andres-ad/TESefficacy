@@ -16,7 +16,12 @@
 #' * `"impute"`: every BLQ value is set to LLOQ/2. Values the lab already set
 #'   to LLOQ/2 are unchanged (the value is set, not halved), so nothing is
 #'   imputed twice;
-#' * `"exclude"`: BLQ values are dropped (sensitivity analysis).
+#' * `"upper"`: every BLQ value is set to the LLOQ (upper bound; sensitivity
+#'   analysis);
+#' * `"lower"`: every BLQ value is set to `settings$conc_blq_lower` times the
+#'   LLOQ (default 0.1, a near-zero lower bound; sensitivity analysis);
+#' * `"exclude"`: BLQ values are dropped (sensitivity analysis; this removes
+#'   the lowest concentrations, which are informative, so it is biased).
 #' @param lloq LLOQ in `settings$conc_unit` (default `settings$conc_lloq`)
 #' @return data frame with `d7_conc` (after BLQ handling), `d7_conc_raw` and `blq_any`
 #' @export
@@ -25,15 +30,18 @@ conc_data <- function(prep, blq = NULL, lloq = NULL) {
   s <- prep$settings; w <- prep$who
   if (is.null(lloq)) lloq <- if (is.null(s$conc_lloq)) NA_real_ else s$conc_lloq
   if (is.null(blq)) blq <- if (is.null(s$conc_blq)) "auto" else s$conc_blq
-  blq <- match.arg(blq, c("auto", "none", "impute", "exclude"))
+  blq <- match.arg(blq, c("auto", "none", "impute", "upper", "lower", "exclude"))
   if (blq == "auto") blq <- if (is.na(lloq)) "none" else "impute"
-  if (blq == "impute" && is.na(lloq)) stop("BLQ imputation needs the LLOQ (settings$conc_lloq).")
+  if (blq %in% c("impute", "upper", "lower") && is.na(lloq)) stop("BLQ imputation needs the LLOQ (settings$conc_lloq).")
+  lower_frac <- if (is.null(s$conc_blq_lower)) 0.1 else s$conc_blq_lower
   d <- merge(prep$conc, w[, c("id", "site", "drug", "arm", "who_class")], by = "id")
   d <- d[d$drug %in% s$conc_drug & d$who_class %in% c("ACPR", "ETF", "LCF", "LPF"), ]
   if (!nrow(d)) return(NULL)
   d$d7_conc_raw <- d$d7_conc
   d$blq_any <- .is_blq(d, lloq)
   if (blq == "impute") d$d7_conc[d$blq_any] <- lloq / 2
+  if (blq == "upper") d$d7_conc[d$blq_any] <- lloq
+  if (blq == "lower") d$d7_conc[d$blq_any] <- lloq * lower_frac
   if (blq == "exclude") d <- d[!d$blq_any, ]
   if (!nrow(d)) return(NULL)
   b <- prep$base
@@ -99,6 +107,8 @@ conc_blq_checks <- function(prep, lloq = NULL, tol = 0.001) {
 .blq_note <- function(d) {
   h <- attr(d, "blq"); lloq <- attr(d, "lloq")
   if (identical(h, "impute")) return(paste0("Values below the limit of quantification (LLOQ ", lloq, "), flagged by the laboratory or zero, were set to LLOQ/2 (", signif(lloq / 2, 3), "); values already at LLOQ/2 were not imputed again."))
+  if (identical(h, "upper")) return(paste0("Values below the limit of quantification (LLOQ ", lloq, ") were set to the LLOQ (upper bound)."))
+  if (identical(h, "lower")) return(paste0("Values below the limit of quantification (LLOQ ", lloq, ") were set to a near-zero lower bound."))
   if (identical(h, "exclude")) return("Values below the limit of quantification were excluded.")
   "Concentrations are as reported by the laboratory; concentrations of zero are excluded from log-scale models."
 }
@@ -702,17 +712,25 @@ conc_outcome_tests <- function(prep, d = conc_data(prep), p_adjust = NULL) {
 #' Sensitivity of the day 7 concentration analyses to values below the LLOQ
 #'
 #' Repeats the failure models (Firth), the comparisons by genotyped outcome
-#' and the determinants model with three handlings of BLQ values: as
+#' and the determinants model with five handlings of BLQ values: as
 #' reported (`"none"`; concentrations of zero excluded from log-scale models),
-#' set to LLOQ/2 (`"impute"`) and excluded (`"exclude"`). With `tobit = TRUE`
-#' the determinants model is also fitted as a Tobit (left-censored at the
-#' LLOQ) regression of the log concentration.
+#' set to LLOQ/2 (`"impute"`), set to the LLOQ (`"upper"`, upper bound), set
+#' to `settings$conc_blq_lower` times the LLOQ (`"lower"`, near-zero lower
+#' bound) and excluded (`"exclude"`; biased, because it drops the lowest
+#' values). With `tobit = TRUE` the determinants model is also fitted as a
+#' Tobit (left-censored at the LLOQ) regression of the log concentration.
+#' Also returns the proportion of BLQ values by genotyped outcome
+#' ([conc_blq_by_outcome()]).
 #' @param lloq LLOQ in `settings$conc_unit` (required, e.g. 0.0391)
-#' @return list(n, firth, tests, gmr) data frames with a `handling` column
+#' @return list(n, firth, tests, gmr, by_outcome, by_outcome_tests) data frames
 #' @export
 conc_blq_sensitivity <- function(prep, lloq = prep$settings$conc_lloq, tobit = TRUE) {
   if (is.null(lloq) || is.na(lloq)) stop("Give the LLOQ (e.g. lloq = 0.0391).")
-  hs <- c(none = "As reported (zeros excluded from log models)", impute = "BLQ set to LLOQ/2", exclude = "BLQ excluded")
+  fr <- if (is.null(prep$settings$conc_blq_lower)) 0.1 else prep$settings$conc_blq_lower
+  hs <- c(none = "As reported (zeros excluded from log models)", impute = "BLQ set to LLOQ/2",
+          upper = "BLQ set to the LLOQ (upper bound)",
+          lower = paste0("BLQ set to ", format(fr), " x LLOQ (lower bound)"),
+          exclude = "BLQ excluded (biased: drops the lowest values)")
   out <- list(n = list(), firth = list(), tests = list(), gmr = list())
   for (h in names(hs)) {
     d <- conc_data(prep, blq = h, lloq = lloq)
@@ -730,7 +748,54 @@ conc_blq_sensitivity <- function(prep, lloq = prep$settings$conc_lloq, tobit = T
     g <- tryCatch(.conc_gmr_fit(d, prep, tobit = TRUE, lloq = lloq), error = function(e) NULL)
     if (!is.null(g)) out$gmr$tobit <- cbind(handling = "Tobit, left-censored at the LLOQ", g)
   }
-  lapply(out, function(x) { x <- do.call(rbind, x); if (!is.null(x)) rownames(x) <- NULL; x })
+  out <- lapply(out, function(x) { x <- do.call(rbind, x); if (!is.null(x)) rownames(x) <- NULL; x })
+  bo <- tryCatch(conc_blq_by_outcome(prep, lloq = lloq), error = function(e) NULL)
+  out$by_outcome <- bo$table; out$by_outcome_tests <- bo$tests
+  out
+}
+
+#' Proportion of day 7 concentrations below the LLOQ by outcome
+#'
+#' Counts BLQ values (flagged, zero or below the LLOQ, see [conc_data()]) by
+#' genotyped outcome, overall and by site, and compares the proportions with
+#' Fisher's exact test (two-sided): recrudescence vs ACPR, recrudescence vs
+#' new infection and treatment failure (uncorrected) vs ACPR. This needs no
+#' assumption about the BLQ values themselves.
+#' @param lloq LLOQ in `settings$conc_unit` (default `settings$conc_lloq`)
+#' @return list(table, tests)
+#' @export
+conc_blq_by_outcome <- function(prep, lloq = prep$settings$conc_lloq) {
+  if (is.null(lloq)) lloq <- NA_real_
+  d <- conc_data(prep, blq = "none", lloq = lloq)
+  if (is.null(d)) return(NULL)
+  d$blq_any <- .is_blq(transform(d, d7_conc = d7_conc_raw), lloq)
+  d$grp <- as.character(d$outcome_geno)
+  d$grp[d$grp == "ETF"] <- "Treatment failure (ETF)"
+  sites <- c("All sites", sort(unique(as.character(d$site))))
+  rows <- list()
+  for (si in sites) {
+    x <- if (si == "All sites") d else d[d$site == si, ]
+    for (g in c("ACPR", "Recrudescence", "New infection", "Indeterminate", "Treatment failure (ETF)", "Treatment failure (all)")) {
+      xx <- if (g == "Treatment failure (all)") x[x$outcome != "ACPR", ] else x[x$grp == g, ]
+      if (!nrow(xx)) next
+      rows[[length(rows) + 1]] <- data.frame(site = si, outcome = g, n_blq = sum(xx$blq_any), n = nrow(xx),
+                                             percent = round(100 * mean(xx$blq_any), 1), stringsAsFactors = FALSE)
+    }
+  }
+  tab <- do.call(rbind, rows)
+  cmp <- list(c("Recrudescence", "ACPR"), c("Recrudescence", "New infection"), c("Treatment failure (all)", "ACPR"))
+  tests <- list()
+  for (si in sites) for (cc in cmp) {
+    a <- tab[tab$site == si & tab$outcome == cc[1], ]; b <- tab[tab$site == si & tab$outcome == cc[2], ]
+    if (!nrow(a) || !nrow(b)) next
+    m <- matrix(c(a$n_blq, a$n - a$n_blq, b$n_blq, b$n - b$n_blq), 2, byrow = TRUE)
+    ft <- stats::fisher.test(m)
+    tests[[length(tests) + 1]] <- data.frame(site = si, group1 = cc[1], group2 = cc[2],
+                                             blq1 = paste0(a$n_blq, "/", a$n), blq2 = paste0(b$n_blq, "/", b$n),
+                                             odds_ratio = unname(ft$estimate), p = ft$p.value, test = "Fisher's exact (two-sided)",
+                                             stringsAsFactors = FALSE)
+  }
+  list(table = tab, tests = if (length(tests)) do.call(rbind, tests) else NULL)
 }
 
 # ---- Early response and dose ------------------------------------------------------
