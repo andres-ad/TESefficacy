@@ -80,6 +80,12 @@ acpr_site <- sapply(seq_len(nrow(clin)), function(i) {
   is.na(clin[i, paste0("parasitemia_d", end_day0[i])]) && all(!is.na(unlist(clin[i, before])))
 })
 clin$id[acpr_site]
+# LL23-006 and LL23-010: "falciparum" written on day 21 with parasitaemia 0 and no day 28
+# data; the final classification form lists 106 and 62 parasites/uL on day 21, so
+# they are late failures on day 21 (Mateusz, Dec 2026), not ACPR from site completion
+acpr_site[clin$id %in% c("LL23-006", "LL23-010")] <- FALSE
+clin$parasitemia_d21[clin$id == "LL23-006"] <- 106
+clin$parasitemia_d21[clin$id == "LL23-010"] <- 62
 for (i in which(acpr_site)) clin[i, paste0("parasitemia_d", end_day0[i])] <- 0
 
 # exclusions
