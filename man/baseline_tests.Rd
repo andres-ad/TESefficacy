@@ -4,13 +4,33 @@
 \alias{baseline_tests}
 \title{Tests of baseline characteristics between sites and between arms within each site}
 \usage{
-baseline_tests(prep, vars = NULL)
+baseline_tests(
+  prep,
+  vars = NULL,
+  compare = c("sites", "arms"),
+  adjust = c("none", "holm", "BH", "bonferroni"),
+  site_drug = "AL"
+)
+}
+\arguments{
+\item{compare}{comparisons: "sites" (all arms of a site together),
+"sites_drug" (between sites, arms of `site_drug` only) and/or "arms"
+(between the arms of each site)}
+
+\item{adjust}{multiple-testing correction across all the tests returned:
+"none", "holm", "BH" (Benjamini-Hochberg) or "bonferroni" (`stats::p.adjust`)}
+
+\item{site_drug}{drug code for `compare = "sites_drug"` (e.g. "AL")}
 }
 \value{
 data frame: group, row (as in Table 2), then one column of
-  formatted p-values per comparison ("p, sites"; "p, arms: <site>")
+  formatted (adjusted) p-values per comparison ("p, sites"; "p, sites:
+  <drug>"; "p, arms: <site>"); attributes `raw` (unadjusted p-values),
+  `p` (numeric matrix of the p-values shown) and `n_tests`
 }
 \description{
 Continuous variables: Kruskal-Wallis (more than two groups) or Wilcoxon
-rank-sum (two groups); sex: Fisher's exact test.
+rank-sum (two groups); sex: Fisher's exact test (exact for every table
+size). The artemisinin dose is tested only when all the groups compared
+received the same drug (each drug has its own weight bands and target dose).
 }

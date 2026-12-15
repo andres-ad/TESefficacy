@@ -49,6 +49,17 @@ settings$conc_blq        <- "none"        # main analysis: values as reported (z
 settings$conc_covariates <- c("dose", "waz", "age")
 settings$conc_adjust     <- c(unc = "full", cor = "single", new = "single")
 settings$t2_tests        <- "columns"
+# Table 2: AL ran at all three sites in 2023, so sites are compared within the AL arms;
+# the two arms of each site were enrolled a year apart (not randomized) and are also compared
+settings$t2_compare      <- c("sites_drug", "arms")
+settings$t2_site_drug    <- "AL"
+settings$p_adjust        <- "none"
+# differences between sites expected from the eligibility criteria (age 6-143 months and
+# 1,000-100,000 parasites/µL in Benguela; 6-59 months and 2,000-200,000/µL in Lunda Sul and Zaire)
+settings$t2_site_expected <- c("Age (years)", "Weight (kg)", "Weight-for-age z-score", "Parasitaemia (parasites/µL)")
+settings$t2_site_expected_note <- c(
+  en = "Difference expected from the eligibility criteria, which differed between sites (age and parasite density; see Methods).",
+  pt = "Diferença esperada pelos critérios de elegibilidade, que diferiram entre locais (idade e densidade parasitária; ver Métodos).")
 settings$site_info       <- sites
 settings$t4_ind_reasons  <- FALSE
 settings$secondary_outcome <- FALSE

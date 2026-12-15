@@ -4,7 +4,7 @@
 \alias{conc_outcome_tests}
 \title{Day 7 concentration by genotyped outcome: tests}
 \usage{
-conc_outcome_tests(prep, d = conc_data(prep), p_adjust = "BH")
+conc_outcome_tests(prep, d = conc_data(prep), p_adjust = NULL)
 }
 \value{
 list(groups = n and median (IQR) by stratum and group, tests = one row per comparison)
@@ -14,8 +14,9 @@ Compares ACPR, recrudescence and new infection (classified with the
 primary method; ETF and indeterminate excluded), within each site and
 pooled. Within a site: Wilcoxon rank-sum tests, one-sided for the
 comparisons with recrudescence (lower concentration in recrudescence) and
-two-sided for ACPR vs new infection, with Benjamini-Hochberg adjustment of
-the comparisons of that site. Pooled: linear regression of the log
+two-sided for ACPR vs new infection, with a multiple-testing correction of
+the comparisons of that site (`p_adjust`, default
+`settings$conc_outcome_adjust`, Benjamini-Hochberg). Pooled: linear regression of the log
 concentration on outcome and site (site-adjusted geometric mean ratios),
 with the same one- and two-sided hypotheses and adjustment.
 }

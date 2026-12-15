@@ -12,6 +12,6 @@ named numeric: surv, lower, upper, se (of S), n_risk, n_event
 \description{
 Same estimator and log-log confidence interval as
 `survival::survfit(conf.type = "log-log")`. With no events the estimate is
-1 and the lower bound is the exact (Clopper-Pearson) one-sided 97.5% bound
+1 and the lower bound is the exact 95% Clopper-Pearson bound
 for the number at risk at `t_end`.
 }

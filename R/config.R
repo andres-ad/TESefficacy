@@ -34,11 +34,11 @@ tes_exclusion_codes <- function() {
   data.frame(
     code = c("WTH", "VIO", "SPP", "LFU"),
     en   = c("Withdrawal of consent", "Protocol violation (incomplete treatment, other antimalarial, intercurrent illness, ...)",
-             "Non-falciparum species during follow-up", "Lost to follow-up"),
+             "Non-falciparum species during follow-up (without P. falciparum on the same slide)", "Lost to follow-up"),
     pt   = c("Retirada do consentimento", "Viola\u00e7\u00e3o do protocolo (tratamento incompleto, outro antimal\u00e1rico, doen\u00e7a intercorrente, ...)",
-             "Esp\u00e9cie n\u00e3o falciparum durante o seguimento", "Perdido no seguimento"),
+             "Esp\u00e9cie n\u00e3o falciparum durante o seguimento (sem P. falciparum na mesma l\u00e2mina)", "Perdido no seguimento"),
     fr   = c("Retrait du consentement", "Violation du protocole (traitement incomplet, autre antipaludique, maladie intercurrente, ...)",
-             "Esp\u00e8ce non falciparum pendant le suivi", "Perdu de vue"),
+             "Esp\u00e8ce non falciparum pendant le suivi (sans P. falciparum sur la m\u00eame lame)", "Perdu de vue"),
     stringsAsFactors = FALSE
   )
 }
@@ -72,7 +72,7 @@ tes_exclusion_codes <- function() {
       "Height or length on day 0 (cm), optional",
       "Mid-upper arm circumference on day 0 (cm), optional",
       "Leave empty if not excluded. WTH, VIO, SPP or LFU (see Instructions)",
-      "Day of withdrawal, protocol violation or other-species infection, optional. Kaplan-Meier censoring: SPP on this day; WTH and VIO on the last scheduled visit on or before this day"),
+      "Day of withdrawal, protocol violation or other-species infection, optional. Kaplan-Meier censoring: SPP on this day; WTH and VIO on the last scheduled visit on or before this day. A slide with P. falciparum and another species is a falciparum recurrence: record the parasitaemia, not SPP"),
     desc_pt = c(
       "C\u00f3digo \u00fanico do paciente",
       "Local do estudo (por exemplo, prov\u00edncia)",
@@ -84,7 +84,7 @@ tes_exclusion_codes <- function() {
       "Altura ou comprimento no dia 0 (cm), opcional",
       "Per\u00edmetro braquial no dia 0 (cm), opcional",
       "Deixar vazio se n\u00e3o exclu\u00eddo. WTH, VIO, SPP ou LFU (ver Instru\u00e7\u00f5es)",
-      "Dia da retirada, viola\u00e7\u00e3o do protocolo ou infe\u00e7\u00e3o por outra esp\u00e9cie, opcional. Censura Kaplan-Meier: SPP neste dia; WTH e VIO na \u00faltima visita programada at\u00e9 este dia"),
+      "Dia da retirada, viola\u00e7\u00e3o do protocolo ou infe\u00e7\u00e3o por outra esp\u00e9cie, opcional. Censura Kaplan-Meier: SPP neste dia; WTH e VIO na \u00faltima visita programada at\u00e9 este dia. Uma l\u00e2mina com P. falciparum e outra esp\u00e9cie \u00e9 uma recorr\u00eancia de falciparum: registar a parasitemia, n\u00e3o SPP"),
     desc_fr = c(
       "Code unique du patient",
       "Site de l'\u00e9tude (par exemple, province)",
@@ -96,7 +96,7 @@ tes_exclusion_codes <- function() {
       "Taille ou longueur au jour 0 (cm), facultatif",
       "P\u00e9rim\u00e8tre brachial au jour 0 (cm), facultatif",
       "Laisser vide si non exclu. WTH, VIO, SPP ou LFU (voir Instructions)",
-      "Jour du retrait, de la violation du protocole ou de l'infection par une autre esp\u00e8ce, facultatif. Censure de Kaplan-Meier : SPP \u00e0 ce jour ; WTH et VIO \u00e0 la derni\u00e8re visite programm\u00e9e jusqu'\u00e0 ce jour"),
+      "Jour du retrait, de la violation du protocole ou de l'infection par une autre esp\u00e8ce, facultatif. Censure de Kaplan-Meier : SPP \u00e0 ce jour ; WTH et VIO \u00e0 la derni\u00e8re visite programm\u00e9e jusqu'\u00e0 ce jour. Une lame avec P. falciparum et une autre esp\u00e8ce est une r\u00e9currence de falciparum : saisir la parasit\u00e9mie, pas SPP"),
     stringsAsFactors = FALSE
   )
 }

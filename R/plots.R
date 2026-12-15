@@ -79,7 +79,7 @@ plot_km <- function(res, method = "uncorrected", outcome = "any", risk_table = T
     patchwork::plot_annotation(
       title = paste0("Kaplan-Meier: probability of ACPR (", lbl, ")"),
       subtitle = if (outcome == "clinical") "Secondary outcome: clinical failure (ETF, LCF)" else NULL,
-      caption = "Dotted lines: 95% CI (log-log).",
+      caption = "Dotted lines: 95% CI (log-log); not shown for arms without failures (see the efficacy table).",
       theme = ggplot2::theme(plot.title = ggplot2::element_text(size = 11, face = "bold"),
                              plot.caption = ggplot2::element_text(size = 8, colour = "#555555", hjust = 0))) &
     ggplot2::theme(legend.position = "bottom")

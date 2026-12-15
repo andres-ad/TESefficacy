@@ -5,10 +5,15 @@
 #
 # Reproduces fix_machine_classification.R / compile_databases.R:
 # - "Outra exclusão" + withdrawal reason -> WTH; protocol-violation reasons ->
-#   VIO; other species (exclusion reason, or vivax/ovale/malariae in "Outra
-#   Especie" at any visit, from that day) -> SPP; no reason and incomplete follow-up -> LFU; no
-#   reason and complete follow-up -> not excluded.
+#   VIO; other species -> SPP (exclusion reason; day of the first vivax/ovale/
+#   malariae written in "Outra Especie" without falciparum); no reason and incomplete
+#   follow-up -> LFU; no reason and complete follow-up -> not excluded.
 # - Negative slides recorded only in "Outra Especie" -> parasitaemia 0.
+# - Falciparum together with another species in "Outra Especie" -> a falciparum-positive
+#   slide that day (WHO 2009: other species with falciparum recrudescence = failure);
+#   when the density is missing or 0, the slide is entered as positive without density.
+# - Last-day slide missing (others present, except day 1) and Classification
+#   "Completou o estudo" -> ACPR.
 # - Patient codes "BD2391" -> "BD23-091".
 
 library(TESefficacy)
@@ -64,6 +69,19 @@ for (v in names(visits)) {
   clin[[paste0("hb_", v)]] <- num(getcol(paste("Hemoglobina", sfx)))
 }
 
+# last-day slide missing (earlier scheduled slides present, except day 1) and the site's
+# Classification is "Completou o estudo" -> last-day slide taken as negative (ACPR,
+# unless the visit data show a failure)
+end_day0 <- default_drugs()$follow_up_days[match(clin$drug, default_drugs()$drug)]
+sched0 <- c(d0 = 0, d1 = 1, d2 = 2, d3 = 3, d7 = 7, d14 = 14, d21 = 21, d28 = 28, d35 = 35, d42 = 42)
+acpr_site <- sapply(seq_len(nrow(clin)), function(i) {
+  if (is.na(end_day0[i]) || !grepl("^Completou", raw$Classification[i])) return(FALSE)
+  before <- paste0("parasitemia_", setdiff(names(sched0)[sched0 < end_day0[i]], "d1"))   # day 1 not required
+  is.na(clin[i, paste0("parasitemia_d", end_day0[i])]) && all(!is.na(unlist(clin[i, before])))
+})
+clin$id[acpr_site]
+for (i in which(acpr_site)) clin[i, paste0("parasitemia_d", end_day0[i])] <- 0
+
 # exclusions
 abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
              "Abandono Os pais ou acompanhantes retiraram o consentimento")
@@ -87,25 +105,57 @@ clin$exclusion_code <- ifelse(excluded & reason %in% abandon, "WTH",
                        ifelse(excluded & is.na(reason) & !complete, "LFU", NA))))
 table(reason[excluded], clin$exclusion_code[excluded], useNA = "ifany")
 
-# other Plasmodium species during follow-up (WHO 2009: withdrawal) -> SPP from the
-# day it was seen ("Outra Especie" = vivax, ovale, malariae, including mixed entries
-# such as "vivax negativo"). A falciparum failure before that day still stands in the app.
-other_sp <- function(x) !is.na(x) & grepl("vivax|ovale|malariae|knowlesi", x, ignore.case = TRUE)
-spp_day <- rep(NA_real_, nrow(clin))
+# other Plasmodium species (vivax, ovale, malariae, knowlesi in "Outra Especie")
+# - with falciparum on the same slide (e.g. "falciparum vivax"): a falciparum recurrence
+#   (WHO 2009: other species with falciparum recrudescence = failure), classified from
+#   the visit data and genotyping; a missing or 0 density is entered as positive
+# - without falciparum: gives the day of SPP, for patients excluded for another species
+#   (exclusion reason) only; entries in other patients are ignored. A falciparum failure
+#   before that day still stands in the app.
+has_other <- function(x) !is.na(x) & grepl("vivax|ovale|malariae|knowlesi", x, ignore.case = TRUE)
+has_pf    <- function(x) !is.na(x) & grepl("falciparum", x, ignore.case = TRUE)
+spp_day <- mixed_day <- rep(NA_real_, nrow(clin))
+mixed <- NULL
 for (v in names(visits)) {
   sp <- getcol(paste("Outra Especie", visits[[v]]))
   dd <- if (v %in% names(sched)) rep(sched[[v]], nrow(clin)) else clin[[paste0("day_", v)]]
-  hit <- other_sp(sp) & !is.na(dd)
-  spp_day[hit] <- pmin(spp_day[hit], dd[hit], na.rm = TRUE)
+  only <- has_other(sp) & !has_pf(sp) & !is.na(dd)
+  mix  <- has_other(sp) &  has_pf(sp) & !is.na(dd)
+  spp_day[only]  <- pmin(spp_day[only],  dd[only],  na.rm = TRUE)
+  mixed_day[mix] <- pmin(mixed_day[mix], dd[mix], na.rm = TRUE)
+  k <- paste0("parasitemia_", v)
+  if (any(mix)) mixed <- rbind(mixed, data.frame(id = clin$id[mix], visit = v, day = dd[mix], species = sp[mix],
+                                                 density = clin[[k]][mix], stringsAsFactors = FALSE))
+  # falciparum seen but density missing or 0: positive without density
+  fill <- mix & (is.na(clin[[k]]) | clin[[k]] %in% 0)
+  if (any(fill)) {
+    clin[[k]] <- as.character(clin[[k]])
+    clin[[k]][fill] <- "positive"
+  }
 }
-# patients with another species, and how they were coded before
-data.frame(id = clin$id, spp_day, code_before = clin$exclusion_code)[!is.na(spp_day), ]
-set_spp <- !is.na(spp_day) & (is.na(clin$exclusion_code) | clin$exclusion_code %in% c("LFU", "SPP"))
-clin$exclusion_code[set_spp] <- "SPP"
-clin$exclusion_day <- ifelse(set_spp, spp_day, NA)
+# mixed slides, with the density as recorded (NA or 0 now entered as positive)
+mixed
+# patients with another species written, and their exclusion code (only SPP uses it)
+data.frame(id = clin$id, spp_day, mixed_day, exclusion_code = clin$exclusion_code)[!is.na(spp_day) | !is.na(mixed_day), ]
+# excluded for another species, but it was only seen together with falciparum:
+# classified from the visit data (falciparum recurrence)
+drop_spp <- clin$exclusion_code %in% "SPP" & is.na(spp_day) & !is.na(mixed_day)
+clin$id[drop_spp]
+clin$exclusion_code[drop_spp] <- NA
+clin$exclusion_day <- ifelse(clin$exclusion_code %in% "SPP", spp_day, NA)
 # entries of "Outra Especie" that are neither a species nor "negativo" (check by hand)
 sp_all <- unlist(lapply(visits, function(sfx) getcol(paste("Outra Especie", sfx))))
 sort(unique(sp_all[!is.na(sp_all) & !sp_all %in% c("falciparum", "negativo")]))
+
+# check against the site's final classification ("Classification"): list every
+# disagreement and look at it (the classification itself follows the visit data)
+chk <- classify_who(clinical_from_df(clin)$data)
+site_class <- raw$Classification[match(chk$id, raw$Codigo)]
+table(site_class, chk$who_class, useNA = "ifany")
+agree <- (chk$who_class %in% c("LCF", "LPF", "ETF") & site_class %in% "Falência terapêutica") |
+  (chk$who_class == "ACPR" & grepl("^Completou", site_class)) |
+  (chk$who_class %in% c("WTH", "VIO", "SPP", "LFU") & site_class %in% "Outra exclusão")
+chk[!agree, c("id", "site", "drug", "who_class", "failure_day", "excl_note")]
 # excluded with a reason not in the lists: classified from the visit data
 unique(reason[excluded & !is.na(reason) & !reason %in% c(abandon, vio, spp)])
 

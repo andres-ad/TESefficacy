@@ -91,6 +91,10 @@ conc_blq_checks <- function(prep, lloq = NULL, tol = 0.001) {
   list(summary = sm, values = low, lloq = lloq)
 }
 
+# "Benjamini-Hochberg adjusted", "unadjusted", ...
+.p_adjust_label <- function(adjust) switch(adjust, none = "unadjusted", holm = "Holm-adjusted", BH = "Benjamini-Hochberg adjusted",
+                                           bonferroni = "Bonferroni-adjusted", "adjusted")
+
 # Footnote on the handling of values below the LLOQ
 .blq_note <- function(d) {
   h <- attr(d, "blq"); lloq <- attr(d, "lloq")
@@ -509,7 +513,8 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), f
   if (log_y) p <- p + ggplot2::scale_y_log10()
   cap <- paste0("Arms: ", paste(s$conc_drug, collapse = ", "), ".",
                 if (!is.na(s$conc_threshold)) paste0(" Dashed line: ", s$conc_threshold, " ", s$conc_unit, ".") else "",
-                if (geno && tests) " Brackets: Benjamini-Hochberg adjusted p-values (one-sided for recrudescence; all sites: adjusted for site)." else "")
+                if (geno && tests) paste0(" Brackets: ", .p_adjust_label(if (is.null(s$conc_outcome_adjust)) "BH" else s$conc_outcome_adjust),
+                                          " p-values (one-sided for recrudescence; all sites: adjusted for site).") else "")
   p <- p + ggplot2::labs(title = switch(by, outcome = paste("Day 7", s$conc_name, "by outcome"),
                                         outcome_geno = paste("Day 7", s$conc_name, "by genotyped outcome"),
                                         site = paste("Day 7", s$conc_name, "among ACPR, by site")),
@@ -560,13 +565,16 @@ plot_concentration <- function(res, by = c("outcome", "outcome_geno", "site"), f
 #' primary method; ETF and indeterminate excluded), within each site and
 #' pooled. Within a site: Wilcoxon rank-sum tests, one-sided for the
 #' comparisons with recrudescence (lower concentration in recrudescence) and
-#' two-sided for ACPR vs new infection, with Benjamini-Hochberg adjustment of
-#' the comparisons of that site. Pooled: linear regression of the log
+#' two-sided for ACPR vs new infection, with a multiple-testing correction of
+#' the comparisons of that site (`p_adjust`, default
+#' `settings$conc_outcome_adjust`, Benjamini-Hochberg). Pooled: linear regression of the log
 #' concentration on outcome and site (site-adjusted geometric mean ratios),
 #' with the same one- and two-sided hypotheses and adjustment.
 #' @return list(groups = n and median (IQR) by stratum and group, tests = one row per comparison)
 #' @export
-conc_outcome_tests <- function(prep, d = conc_data(prep), p_adjust = "BH") {
+conc_outcome_tests <- function(prep, d = conc_data(prep), p_adjust = NULL) {
+  if (is.null(p_adjust)) p_adjust <- if (is.null(prep$settings$conc_outcome_adjust)) "BH" else prep$settings$conc_outcome_adjust
+  p_adjust <- match.arg(p_adjust, c("none", "holm", "BH", "bonferroni"))
   if (is.null(d)) return(NULL)
   lv <- c("ACPR", "Recrudescence", "New infection")
   d <- d[d$outcome_geno %in% lv, ]
@@ -619,7 +627,7 @@ conc_outcome_tests <- function(prep, d = conc_data(prep), p_adjust = "BH") {
   }, error = function(e) NULL)
   if (!is.null(pooled) && nrow(pooled)) { pooled$p_adj <- stats::p.adjust(pooled$p, p_adjust); tests$All <- pooled }
   tests <- do.call(rbind, tests); rownames(tests) <- NULL
-  list(groups = grp, tests = tests, n_zero_pooled = sum(d$d7_conc <= 0))
+  structure(list(groups = grp, tests = tests, n_zero_pooled = sum(d$d7_conc <= 0)), p_adjust = p_adjust)
 }
 
 .conc_outcome_table <- function(ct, prep) {
@@ -644,7 +652,8 @@ conc_outcome_tests <- function(prep, d = conc_data(prep), p_adjust = "BH") {
   list(id = "t10g", title = paste0("Table 10g. Day 7 ", s$conc_name, " by genotyped outcome"),
        data = d, plain = TRUE,
        footnote = c(paste0("Cells: n; median (IQR), ", u, ". Recurrences classified with ", lab, "; ETF and indeterminate recurrences are not shown."),
-                    "By site: Wilcoxon rank-sum tests, one-sided for the comparisons with recrudescence (lower concentration in recrudescence) and two-sided for ACPR vs new infection; p-values adjusted with the Benjamini-Hochberg method within each site.",
+                    "By site: Wilcoxon rank-sum tests, one-sided for the comparisons with recrudescence (lower concentration in recrudescence) and two-sided for ACPR vs new infection.",
+                    .p_adjust_note(attr(ct, "p_adjust"), NULL, "of each site"),
                     paste0("All sites: linear regression of the log concentration on outcome and site; GMR, geometric mean ratio (95% CI) of the first vs the second group; same hypotheses and adjustment",
                            if (ct$n_zero_pooled) paste0("; ", ct$n_zero_pooled, " concentration(s) of zero excluded from the regression") else "", ".")))
 }
