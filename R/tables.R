@@ -338,9 +338,11 @@ read_site_info <- function(path, sheet = NULL) {
     cl <- calls[x$id]; cl[is.na(cl)] <- "IND"
     early <- x$failure_day < prep$settings$early_day
     ed <- unique(w$end_day[w$arm == a])
-    data.frame(arm = a, group = lbl, row = paste("Day", days),
-               value = ifelse(days > ed, "\u2013", vapply(days, function(d)
-                 .fi(sum(x$failure_day == d & !early & cl == code)), character(1))))
+    # total over all days first, then by day of recurrence
+    data.frame(arm = a, group = lbl, row = c("Total", paste("Day", days)),
+               value = c(.fi(sum(!early & cl == code)),
+                         ifelse(days > ed, "\u2013", vapply(days, function(d)
+                           .fi(sum(x$failure_day == d & !early & cl == code)), character(1)))))
   }))
   genotyped <- length(prep$methods) > 0
   if (genotyped) {

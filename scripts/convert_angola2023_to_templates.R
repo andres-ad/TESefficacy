@@ -180,6 +180,10 @@ for (cn in grep("^(msp1|msp2|Poly_A)", names(ce), value = TRUE)) {
   mk <- if (parts[1] == "Poly_A") "POLYA" else fam[[sub("_.*$", "", parts[2])]]
   geno[[paste0(mk, "_", n)]] <- num(ce[[cn]])
 }
+# LL23-006: its recurrence sample is recorded as day 2 in the genotyping file; it is
+# the day 21 sample (confirmed Dec 2026)
+geno[geno$id == "LL23-006", c("id", "day", "pcr_density")]
+geno$day[geno$id == "LL23-006" & geno$day %in% 2] <- 21
 head(geno)
 setdiff(geno$id, clin$id)   # genotyped codes not found in the clinical file
 

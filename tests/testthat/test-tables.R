@@ -116,3 +116,41 @@ test_that("Supplementary: dosing weight bands", {
   # AL 15 to < 25 kg: 40 mg twice a day, 3.2-5.3 mg/kg/day
   expect_equal(unname(unlist(d[d[[1]] == "AL" & d[[2]] == "15 to < 25", 3:6])), c("40", "2", "80", "3.2\u20135.3"))
 })
+
+test_that("Table 4: total rows for recrudescences and new infections", {
+  r <- .sim_res_b()
+  d <- r$tables$t4$data
+  for (g in c("Recrudescences by day", "New infections by day")) {
+    x <- d[d$group == g, ]
+    expect_equal(x$row[1], "Total")
+    num <- function(v) suppressWarnings(as.numeric(v))
+    for (k in setdiff(names(x), c("group", "row"))) {
+      expect_equal(num(x[[k]][1]), sum(num(x[[k]][-1]), na.rm = TRUE))
+    }
+  }
+})
+
+test_that("Recurrence samples are taken from day 4 onwards", {
+  s <- simulate_tes(60, seed = 4)
+  cl <- clinical_from_df(s$clinical); ge <- genotypes_from_df(s$genotypes, clinical_ids = cl$data$id)
+  who <- classify_who(cl$data)
+  pr <- recurrence_pairs(who, ge, 7)
+  id <- pr$id[pr$status == "paired"][1]
+  g2 <- ge
+  rd <- pr$rec_day[pr$id == id]
+  g2$samples$day[g2$samples$id == id & g2$samples$day == rd] <- 2   # recurrence sample mislabelled as day 2
+  pr2 <- recurrence_pairs(who, g2, 7)
+  expect_true(is.na(pr2$rec_day[pr2$id == id]) || pr2$rec_day[pr2$id == id] >= 4)
+  expect_equal(pr2$status[pr2$id == id], "no recurrence sample")
+})
+
+test_that("Concentration by genotyped outcome: all sites only, or by site only", {
+  r <- .sim_res_b()
+  pa <- plot_concentration(r, "outcome_geno", panels = "all")
+  ps <- plot_concentration(r, "outcome_geno", panels = "sites")
+  pb <- plot_concentration(r, "outcome_geno")
+  np <- function(p) if (is.null(p)) NA else length(unique(p$data$panel))
+  expect_equal(np(pa), 1)
+  expect_gt(np(ps), 1)
+  expect_equal(np(pb), np(ps) + 1)
+})

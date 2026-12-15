@@ -9,7 +9,8 @@ plot_concentration(
   by = c("outcome", "outcome_geno", "site"),
   facet = TRUE,
   tests = TRUE,
-  log_y = FALSE
+  log_y = FALSE,
+  panels = c("both", "all", "sites")
 )
 }
 \arguments{
@@ -17,12 +18,16 @@ plot_concentration(
 recrudescence, new infection by the primary classification) or "site"
 (ACPR only)}
 
-\item{facet}{for `"outcome_geno"`: one panel per site and one for all sites}
+\item{facet}{for `"outcome_geno"`: `FALSE` draws all sites in one panel}
 
 \item{tests}{for `"outcome_geno"`: brackets with the adjusted p-values of
 [conc_outcome_tests()] (all sites: site-adjusted regression)}
 
 \item{log_y}{log10 concentration axis}
+
+\item{panels}{for `"outcome_geno"` with `facet = TRUE`: `"both"` (all sites
+and one panel per site), `"all"` (all sites only) or `"sites"` (one panel
+per site only)}
 }
 \description{
 Day 7 concentration by outcome

@@ -136,7 +136,8 @@ res$tables$t12$data
 plot_allele_pies(res)
 
 # ---- Figures ----------------------------------------------------------------------------
-plot_concentration(res, "outcome_geno")      # Figure 2
+plot_concentration(res, "outcome_geno", panels = "all")     # Figure 2: all sites
+plot_concentration(res, "outcome_geno", panels = "sites")   # supplementary figure: by site
 plot_conc_failure(res)
 plot_km(res, "uncorrected")
 plot_forest(res, "KM")
@@ -150,7 +151,11 @@ supplementary_file(res, file.path(dir_out, "Supplementary_File.docx"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
 supplementary_file(res, file.path(dir_out, "Supplementary_File.pdf"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
-ggplot2::ggsave(file.path(dir_out, "Figure2_lumefantrine_by_genotyped_outcome.png"),
-                plot_concentration(res, "outcome_geno"), width = 9, height = 4.5, dpi = 300)
+ggplot2::ggsave(file.path(dir_out, "Figure2_lumefantrine_by_genotyped_outcome.pdf"),
+                plot_concentration(res, "outcome_geno", panels = "all"), width = 5, height = 4.5)
+ggplot2::ggsave(file.path(dir_out, "FigureS_lumefantrine_by_genotyped_outcome_by_site.pdf"),
+                plot_concentration(res, "outcome_geno", panels = "sites"), width = 7, height = 4.5)
+ggplot2::ggsave(file.path(dir_out, "Figure1_KM_PCR_corrected.pdf"),
+                plot_km(res, res$settings$primary_method), width = 9, height = 8)
 
 saveRDS(res, file.path(dir_out, "TES_results.rds"))
