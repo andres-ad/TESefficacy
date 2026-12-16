@@ -157,6 +157,8 @@ plot_allele_pies <- function(res) {
                                    ". msp1 and msp2: one colour per allelic family, darker for larger fragments; other markers: colours by fragment size.")) +
     ggplot2::theme_void(base_size = 10) +
     ggplot2::theme(strip.text = ggplot2::element_text(face = "bold"), strip.text.y.left = ggplot2::element_text(angle = 0),
+                   strip.text.x = ggplot2::element_text(face = "bold", margin = ggplot2::margin(4, 0, 6, 0)),
+                   strip.clip = "off", plot.margin = ggplot2::margin(8, 5, 5, 5),
                    plot.title = ggplot2::element_text(face = "bold", size = 11), plot.caption = ggplot2::element_text(size = 8, hjust = 0),
                    plot.background = ggplot2::element_rect(fill = "white", colour = NA))
   .tr_plot(p, res$settings$output_lang)

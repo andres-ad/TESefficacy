@@ -153,12 +153,25 @@ supplementary_file(res, file.path(dir_out, "Supplementary_File.docx"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
 supplementary_file(res, file.path(dir_out, "Supplementary_File.pdf"),
                    title = "Therapeutic efficacy of four artemisinin-based combination therapies in Angola, 2023-2024")
-# cairo_pdf embeds the fonts (journals require it) and renders the \u00b5 sign
-ggplot2::ggsave(file.path(dir_out, "Figure3_lumefantrine_by_genotyped_outcome.pdf"),
-                plot_concentration(res, "outcome_geno", panels = "all"), width = 5, height = 4.5, device = grDevices::cairo_pdf)
-ggplot2::ggsave(file.path(dir_out, "FigureS5_lumefantrine_by_genotyped_outcome_by_site.pdf"),
-                plot_concentration(res, "outcome_geno", panels = "sites"), width = 7, height = 4.5, device = grDevices::cairo_pdf)
-ggplot2::ggsave(file.path(dir_out, "Figure2_KM_PCR_corrected.pdf"),
-                plot_km(res, res$settings$primary_method), width = 9, height = 8, device = grDevices::cairo_pdf)
+
+# Manuscript figures, numbered as in the manuscript, without titles (they are in the
+# legends), as PNG (300 dpi) and PDF (vector, fonts embedded). Figure 1 is the map.
+figs <- all_figures(res, titles = FALSE)
+manuscript_figs <- c(
+  Figure2_KM_PCR_corrected                               = paste0("km_", res$settings$primary_method),
+  Figure3_lumefantrine_by_genotyped_outcome              = "concentration_outcome_genotyped_all_sites",
+  FigureSM1_plausibility_checks                          = "plausibility_checks",
+  FigureS1_allele_frequencies                            = "allele_frequencies",
+  FigureS2_KM_uncorrected                                = "km_uncorrected",
+  FigureS3a_KM_WHO_3of3                                  = "km_who_3of3",
+  FigureS3b_KM_MalReBay                                  = "km_malrebay",
+  FigureS3c_KM_ASTER                                     = "km_aster",
+  FigureS4_efficacy_by_method                            = "forest_km",
+  FigureS5_lumefantrine_by_genotyped_outcome_by_site     = "concentration_outcome_genotyped_by_site")
+setdiff(manuscript_figs, names(figs))   # must be empty
+for (nm in names(manuscript_figs)) for (ext in c("png", "pdf")) {
+  f <- figs[[manuscript_figs[[nm]]]]
+  save_figure(f$plot, file.path(dir_out, paste0(nm, ".", ext)), f$width, f$height)
+}
 
 saveRDS(res, file.path(dir_out, "TES_results.rds"))

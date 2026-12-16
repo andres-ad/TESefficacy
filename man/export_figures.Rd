@@ -4,10 +4,12 @@
 \alias{export_figures}
 \title{Save all figures (PDF and/or PNG) in a zip archive}
 \usage{
-export_figures(res, path, formats = c("pdf", "png"))
+export_figures(res, path, formats = c("pdf", "png"), titles = TRUE)
 }
 \arguments{
 \item{formats}{"pdf" (vector, for publication) and/or "png"}
+
+\item{titles}{FALSE removes the titles and captions}
 }
 \description{
 Save all figures (PDF and/or PNG) in a zip archive
