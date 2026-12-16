@@ -84,20 +84,31 @@ render_report <- function(res, path, format = c("html", "docx"), title = NULL) {
 .km_height <- function(res) 1.4 + 3.8 * ceiling(length(unique(res$who$drug)) / 2)
 
 #' All figures of a results object
+#' @param titles FALSE removes the titles and captions, for manuscripts where they are in the legends
 #' @return named list of list(plot, width, height) (inches)
 #' @export
-all_figures <- function(res) {
+all_figures <- function(res, titles = TRUE) {
   f <- list()
-  add <- function(name, p, w = 8, h = 5) if (!is.null(p)) f[[name]] <<- list(plot = p, width = w, height = h)
+  add <- function(name, p, w = 8, h = 5) if (!is.null(p))
+    f[[name]] <<- list(plot = if (isTRUE(titles)) p else .strip_plot_titles(p), width = w, height = h)
   kh <- .km_height(res)
   add("km_uncorrected", plot_km(res, "uncorrected"), 9, kh)
   for (m in names(res$methods)) add(paste0("km_", m), plot_km(res, m), 9, kh)
   add("forest_km", plot_forest(res, "KM"), 8, 6)
   add("forest_pp", plot_forest(res, "PP"), 8, 6)
   add("recurrence_probabilities", plot_probabilities(res), 8, 9)
+  add("method_heatmap", plot_method_heatmap(res), 7, max(4, 1.2 + 0.16 * NROW(res$recurrences)))
+  # NULL without genotypes, or if maximum-likelihood frequencies are set and dcifer is missing
+  dv <- tryCatch(marker_diversity(res), error = function(e) NULL)
+  if (!is.null(dv)) {
+    wh <- .pies_size(dv)
+    add("allele_frequencies", plot_allele_pies(res), wh[1], wh[2])
+  }
   if (!is.null(conc_data(res))) {
     add("concentration_outcome", plot_concentration(res, "outcome"), 6, 4.5)
     add("concentration_outcome_genotyped", plot_concentration(res, "outcome_geno"), 7, 4.5)
+    add("concentration_outcome_genotyped_all_sites", plot_concentration(res, "outcome_geno", panels = "all"), 5, 4.5)
+    add("concentration_outcome_genotyped_by_site", plot_concentration(res, "outcome_geno", panels = "sites"), 7, 4.5)
     add("concentration_site", plot_concentration(res, "site"), 6, 4.5)
     add("concentration_failure_models", plot_conc_failure(res), 8, 4)
   }
@@ -119,10 +130,11 @@ save_figure <- function(plot, path, width = 8, height = 5, format = tools::file_
 
 #' Save all figures (PDF and/or PNG) in a zip archive
 #' @param formats "pdf" (vector, for publication) and/or "png"
+#' @param titles FALSE removes the titles and captions
 #' @export
-export_figures <- function(res, path, formats = c("pdf", "png")) {
+export_figures <- function(res, path, formats = c("pdf", "png"), titles = TRUE) {
   dir <- tempfile("figs_"); dir.create(dir)
-  for (nm in names(f <- all_figures(res))) for (fmt in formats) {
+  for (nm in names(f <- all_figures(res, titles))) for (fmt in formats) {
     save_figure(f[[nm]]$plot, file.path(dir, paste0(nm, ".", fmt)), f[[nm]]$width, f[[nm]]$height, fmt)
   }
   files <- list.files(dir, full.names = TRUE)

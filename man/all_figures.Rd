@@ -4,7 +4,10 @@
 \alias{all_figures}
 \title{All figures of a results object}
 \usage{
-all_figures(res)
+all_figures(res, titles = TRUE)
+}
+\arguments{
+\item{titles}{FALSE removes the titles and captions, for manuscripts where they are in the legends}
 }
 \value{
 named list of list(plot, width, height) (inches)

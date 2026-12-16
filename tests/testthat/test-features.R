@@ -70,6 +70,18 @@ test_that("exports produce Excel, Word and PDF files", {
   expect_true("outlier_summary" %in% openxlsx::getSheetNames(file.path(d, "a.xlsx")))
 })
 
+test_that("every figure is exported as PNG and PDF, with or without titles", {
+  st <- default_settings(); st$n_draws <- 10
+  r <- finalize_tes(prepare_tes(cl, ge, co, settings = st))
+  f <- all_figures(r)
+  expect_true(all(c("allele_frequencies", "method_heatmap", "concentration_outcome_genotyped_all_sites",
+                    "concentration_outcome_genotyped_by_site", "plausibility_checks") %in% names(f)))
+  expect_null(all_figures(r, titles = FALSE)$allele_frequencies$plot$labels$title)
+  z <- tempfile(fileext = ".zip")
+  export_figures(r, z)
+  expect_setequal(utils::unzip(z, list = TRUE)$Name, as.vector(outer(names(f), c(".pdf", ".png"), paste0)))
+})
+
 test_that("interface dictionary is complete in the three languages", {
   d <- TESefficacy:::.ui_dict
   expect_false(any(duplicated(d$key)))
