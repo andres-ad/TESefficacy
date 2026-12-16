@@ -14,6 +14,7 @@
 #   when the density is missing or 0, the slide is entered as positive without density.
 # - Last-day slide missing (others present, except day 1) and Classification
 #   "Completou o estudo" -> ACPR.
+# - Day 0 density of 0 -> missing.
 # - Patient codes "BD2391" -> "BD23-091".
 # - Forms entered under a mistyped patient code -> merged or removed (12 codes).
 
@@ -106,7 +107,18 @@ clin$id[acpr_site]
 acpr_site[clin$id %in% c("LL23-006", "LL23-010")] <- FALSE
 clin$parasitemia_d21[clin$id == "LL23-006"] <- 106
 clin$parasitemia_d21[clin$id == "LL23-010"] <- 62
+# ZP23-067: day 35 slide negative on the visit form, but the final classification form lists
+# 5107 parasites/uL on day 35 and there is no day 42 visit, so it is a late failure on day 35
+# without a PCR result (Mateusz; decided Dec 2026), not ACPR from site completion
+acpr_site[clin$id == "ZP23-067"] <- FALSE
+clin$parasitemia_d35[clin$id == "ZP23-067"] <- 5107
 for (i in which(acpr_site)) clin[i, paste0("parasitemia_d", end_day0[i])] <- 0
+# day 0 density of 0: not possible in an enrolled patient, taken as missing (BL23-239,
+# ZP23-071 and ZP23-090; "falciparum" written on day 0 in the last two). After the rule
+# above, which requires the day 0 slide.
+zero_d0 <- clin$parasitemia_d0 %in% 0
+clin$id[zero_d0]   # BL23-239, ZP23-071, ZP23-090
+clin$parasitemia_d0[zero_d0] <- NA
 
 # exclusions
 abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
