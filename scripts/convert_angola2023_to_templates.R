@@ -14,7 +14,9 @@
 #   when the density is missing or 0, the slide is entered as positive without density.
 # - Last-day slide missing (others present, except day 1) and Classification
 #   "Completou o estudo" -> ACPR.
+# - Day 0 density of 0 -> missing.
 # - Patient codes "BD2391" -> "BD23-091".
+# - Forms entered under a mistyped patient code -> merged or removed (12 codes).
 
 library(TESefficacy)
 library(readxl)
@@ -33,6 +35,25 @@ num <- function(x) suppressWarnings(as.numeric(x))
 
 # duplicated codes must be resolved first
 raw$Codigo[duplicated(raw$Codigo)]
+
+# single forms entered under a mistyped code, which created 12 extra "patients" (all lost
+# to follow-up in the analysis; checked against the raw database Dec 2026). None has both
+# an enrolment form and a visit. In most, the same visit is also under the correct code.
+# - VD23-053: the day 28 visit missing from BD23-053
+# - ZL23-149: the enrolment form missing from ZL23-225 (same enrolment date as ZL23-224 and
+#   ZL23-226; no other patient without the form fits the date)
+# - BL23-417: the enrolment form of BL23-295 or BL23-296 (both lack the form and fit the
+#   enrolment date), so age, sex and weight are left missing in both
+v28 <- c("Dias d28", "Parasitemia d28", "Outra Especie d28", "Hemoglobina d28", "Febre28")
+raw[which(raw$Codigo == "BD23-053"), v28] <- raw[which(raw$Codigo == "VD23-053"), v28]
+v0 <- c("Data de entrada", "Idade", "Sexo", "Peso")
+raw[which(raw$Codigo == "ZL23-225"), v0] <- raw[which(raw$Codigo == "ZL23-149"), v0]
+mistyped <- c("BG23-057", "VD23-053", "BK23-280", "BL23-380", "BL23-387", "BL23-417",
+              "LQ23-341", "LZ23-278", "ZL23-149", "ZL23-358", "ZL23-396", "ZL23-056")
+setdiff(mistyped, raw$Codigo)   # must be empty
+raw <- raw[!raw$Codigo %in% mistyped, ]
+table(raw$Provincia, raw$Farmaco)   # 610 patients
+raw[raw$Codigo %in% c("BD23-053", "ZL23-225"), c("Codigo", v0, v28)]
 
 drug_code <- ifelse(grepl("Coartem", raw$Farmaco), "AL",
              ifelse(grepl("Duo", raw$Farmaco), "DHAP",
@@ -86,7 +107,18 @@ clin$id[acpr_site]
 acpr_site[clin$id %in% c("LL23-006", "LL23-010")] <- FALSE
 clin$parasitemia_d21[clin$id == "LL23-006"] <- 106
 clin$parasitemia_d21[clin$id == "LL23-010"] <- 62
+# ZP23-067: day 35 slide negative on the visit form, but the final classification form lists
+# 5107 parasites/uL on day 35 and there is no day 42 visit, so it is a late failure on day 35
+# without a PCR result (Mateusz; decided Dec 2026), not ACPR from site completion
+acpr_site[clin$id == "ZP23-067"] <- FALSE
+clin$parasitemia_d35[clin$id == "ZP23-067"] <- 5107
 for (i in which(acpr_site)) clin[i, paste0("parasitemia_d", end_day0[i])] <- 0
+# day 0 density of 0: not possible in an enrolled patient, taken as missing (BL23-239,
+# ZP23-071 and ZP23-090; "falciparum" written on day 0 in the last two). After the rule
+# above, which requires the day 0 slide.
+zero_d0 <- clin$parasitemia_d0 %in% 0
+clin$id[zero_d0]   # BL23-239, ZP23-071, ZP23-090
+clin$parasitemia_d0[zero_d0] <- NA
 
 # exclusions
 abandon <- c("Abandono", "Os pais ou acompanhantes retiraram o consentimento",
