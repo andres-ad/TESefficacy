@@ -258,7 +258,7 @@ baseline_tests <- function(prep, vars = NULL, compare = c("sites", "arms"), adju
   if ("transmission_stratum" %in% names(si)) {
     v <- si$transmission_stratum
     if ("incidence_per_1000" %in% names(si)) v <- ifelse(is.na(si$incidence_per_1000), v, paste0(v, " (", si$incidence_per_1000, ")"))
-    out[[if ("incidence_per_1000" %in% names(si)) "Transmission stratum (incidence per 1,000)" else "Transmission stratum"]] <- stats::setNames(v, si$site)
+    out[[if ("incidence_per_1000" %in% names(si)) "Transmission setting (incidence per 1,000)" else "Transmission setting"]] <- stats::setNames(v, si$site)
   }
   if ("age_eligibility" %in% names(si)) out[["Age eligibility"]] <- stats::setNames(as.character(si$age_eligibility), si$site)
   if (!length(out)) return(NULL)
